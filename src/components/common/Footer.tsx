@@ -82,6 +82,11 @@ export const Footer: React.FC = () => {
                   {language === 'hi' ? 'प्रशासनिक लॉगिन' : 'Admin Portal'}
                 </Link>
               </li>
+              <li>
+                <Link to="/admin/demo" className="text-amber-300 hover:text-white transition-colors">
+                  {language === 'hi' ? 'डेमो एडमिन (फैकल्टी रिव्यू)' : 'Demo Admin (Faculty Preview)'}
+                </Link>
+              </li>
             </ul>
           </div>
 

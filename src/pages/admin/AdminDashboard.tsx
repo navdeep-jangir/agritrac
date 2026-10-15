@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -28,10 +29,15 @@ import {
   Star,
   ShieldCheck,
   ChevronRight,
-  Info
+  Info,
+  ArrowLeft
 } from 'lucide-react';
 
-export const AdminDashboard: React.FC = () => {
+interface AdminDashboardProps {
+  isDemoMode?: boolean;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = false }) => {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { user } = useAuth();
@@ -53,6 +59,12 @@ export const AdminDashboard: React.FC = () => {
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [adminCancelReason, setAdminCancelReason] = useState('');
   const [showAdminCancelConfirm, setShowAdminCancelConfirm] = useState(false);
+  const [demoToast, setDemoToast] = useState<string | null>(null);
+
+  const showDemoNotice = (msg: string) => {
+    setDemoToast(msg);
+    setTimeout(() => setDemoToast(null), 5000);
+  };
 
   // Platform Metrics
   const totalGMV = bookingsList.reduce((sum, b) => sum + b.total_amount, 0);
@@ -90,6 +102,18 @@ export const AdminDashboard: React.FC = () => {
     tractorId: string,
     newStatus: 'active' | 'paused' | 'rejected'
   ) => {
+    if (isDemoMode) {
+      setTractorsList((prev) =>
+        prev.map((t) => (t.id === tractorId ? { ...t, status: newStatus } : t))
+      );
+      showDemoNotice(
+        language === 'hi'
+          ? `[डेमो मोड] ट्रैक्टर स्थिति को '${newStatus}' में बदला गया (सिम्युलेटेड)। प्रोडक्शन डेटा सुरक्षित है।`
+          : `[Demo Mode] Tractor status updated to '${newStatus}' (simulated). Production database remains protected.`
+      );
+      return;
+    }
+
     const target = AgritracStore.getTractorById(tractorId);
     if (target) {
       target.status = newStatus;
@@ -105,6 +129,30 @@ export const AdminDashboard: React.FC = () => {
       (language === 'hi'
         ? 'प्रशासक द्वारा निरस्त (Dispute / Admin Resolution)'
         : 'Administrative Cancellation / Dispute resolution');
+
+    if (isDemoMode) {
+      const updatedTime = new Date().toISOString();
+      const updatedBooking: Booking = {
+        ...selectedBooking,
+        status: 'cancelled',
+        cancelled_at: updatedTime,
+        cancellation_reason: reason,
+        cancelled_by: 'Demo Admin (Reviewer)',
+      };
+
+      setBookingsList((prev) =>
+        prev.map((b) => (b.id === selectedBooking.id ? updatedBooking : b))
+      );
+      setSelectedBooking(updatedBooking);
+      setShowAdminCancelConfirm(false);
+      setAdminCancelReason('');
+      showDemoNotice(
+        language === 'hi'
+          ? '[डेमो मोड] बुकिंग निरस्तीकरण सफलतापूर्वक सिम्युलेट किया गया। प्रोडक्शन डेटा सुरक्षित है।'
+          : '[Demo Mode] Booking cancellation successfully simulated. Production database remains protected.'
+      );
+      return;
+    }
 
     const res = AgritracStore.updateBookingStatus(
       selectedBooking.id,
@@ -127,6 +175,58 @@ export const AdminDashboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F7FAF5] py-8 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
+        {/* Clearly Labeled Demo Admin Mode Banner for Faculty Demonstration */}
+        {isDemoMode && (
+          <div className="bg-gradient-to-r from-amber-900 via-slate-900 to-amber-950 text-white rounded-3xl p-5 border border-amber-500/40 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-6 h-6 text-amber-400" />
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider">
+                    DEMO ADMIN ACCESS
+                  </span>
+                  <span className="font-extrabold text-sm sm:text-base text-white">
+                    Faculty Project Demonstration Mode
+                  </span>
+                </div>
+                <p className="text-xs text-amber-100/90 leading-relaxed max-w-2xl">
+                  {language === 'hi'
+                    ? 'अकादमिक प्रस्तुति के लिए सुरक्षित डेमो मोड: सभी फ्लीट रिकॉर्ड, बुकिंग एवं राजस्व मेट्रिक्स प्रदर्शित हैं। वास्तविक प्रोडक्शन डेटाबेस पूर्णतः सुरक्षित है।'
+                    : 'Sample platform operations preview with mock fleet records and bookings. Privileged production actions are simulated in this sandbox session. Real admin credentials remain protected.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
+              <Link
+                to="/"
+                className="w-full md:w-auto px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-white/20"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Exit Demo / Back Home</span>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Demo feedback toast */}
+        {demoToast && (
+          <div className="bg-amber-100 border-2 border-amber-500 text-amber-950 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-lg animate-in fade-in">
+            <span className="flex items-center gap-2">
+              <Info className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>{demoToast}</span>
+            </span>
+            <button
+              onClick={() => setDemoToast(null)}
+              className="text-amber-800 hover:text-amber-950 text-sm font-black ml-2 px-1"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Admin Header */}
         <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div>

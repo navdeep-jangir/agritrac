@@ -34,10 +34,19 @@ function setToStorage<T>(key: string, value: T): void {
 export const AgritracStore = {
   // --- Profiles & Auth ---
   getCurrentUser(): UserProfile {
-    return getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
+    const user = getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
+    // Prevent unauthorized privilege escalation via localStorage tampering
+    if (user.role === 'admin' && (user.id !== 'user-admin-1' || user.email !== 'admin@agritrac.in')) {
+      user.role = 'farmer';
+      setToStorage(STORAGE_KEYS.CURRENT_USER, user);
+    }
+    return user;
   },
 
   setCurrentUser(user: UserProfile): void {
+    if (user.role === 'admin' && (user.id !== 'user-admin-1' || user.email !== 'admin@agritrac.in')) {
+      user.role = 'farmer';
+    }
     setToStorage(STORAGE_KEYS.CURRENT_USER, user);
     // Also update in profiles list
     const profiles = this.getAllProfiles();

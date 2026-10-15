@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { Tractor, UserCheck, Shield, Globe, RefreshCw } from 'lucide-react';
@@ -58,19 +59,14 @@ export const RoleSwitcherBanner: React.FC = () => {
             <span>Owner (मालिक)</span>
           </button>
 
-          {(import.meta.env.DEV || (typeof window !== 'undefined' && window.localStorage?.getItem('agritrac_dev_demo') === 'true')) && (
-            <button
-              onClick={() => switchRole('admin')}
-              className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1 text-[11px] ${
-                role === 'admin'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              <Shield className="w-3 h-3" />
-              <span>Admin</span>
-            </button>
-          )}
+          <Link
+            to="/admin/demo"
+            className="px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1 text-[11px] bg-slate-800 text-amber-300 hover:bg-slate-700 border border-amber-400/30"
+            title="Demo Admin Access for Faculty Evaluation"
+          >
+            <Shield className="w-3 h-3 text-amber-400" />
+            <span>Demo Admin (Faculty)</span>
+          </Link>
 
           <div className="h-3 w-px bg-slate-700 mx-1 hidden sm:block" />
 

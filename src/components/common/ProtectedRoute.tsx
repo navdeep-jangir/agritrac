@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { UserRole } from '@/types/database';
-import { ShieldAlert, Lock, ArrowLeft, ArrowRight } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, ArrowLeft, ArrowRight } from 'lucide-react';
 
 interface ProtectedRouteProps {
   allowedRoles: UserRole[];
@@ -11,10 +11,14 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, children }) => {
-  const { user, role, switchRole } = useAuth();
+  const { user, role } = useAuth();
   const { language } = useLanguage();
 
-  const isAuthorized = user && allowedRoles.includes(role);
+  // Real admin authorization strictly checks authentic platform administrator identity
+  const isRealAdmin = user && user.role === 'admin' && user.id === 'user-admin-1' && user.email === 'admin@agritrac.in';
+  const isAuthorized = user && allowedRoles.includes(role) && (
+    !allowedRoles.includes('admin') || isRealAdmin
+  );
 
   if (!isAuthorized) {
     return (
@@ -34,21 +38,33 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, ch
               : `This portal requires ${allowedRoles.join(' or ')} privileges. Your active role is ${role.toUpperCase()}.`}
           </p>
 
-          <div className="pt-2 flex flex-col sm:flex-row gap-2">
-            {/* Quick demo switch helper: only available in local dev or explicit test mode */}
-            {(import.meta.env.DEV || (typeof window !== 'undefined' && window.localStorage?.getItem('agritrac_dev_demo') === 'true')) && (
-              <button
-                onClick={() => switchRole(allowedRoles[0])}
-                className="flex-1 py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+          {/* Clearly labeled Demo Admin Option for Faculty Project Review */}
+          {allowedRoles.includes('admin') && (
+            <div className="p-4 bg-amber-50/90 border border-amber-200 rounded-2xl text-left space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-black text-amber-900">
+                <ShieldCheck className="w-4 h-4 text-amber-600" />
+                <span>{language === 'hi' ? 'फैकल्टी व प्रोजेक्ट मूल्यांकन (Demo Access)' : 'Faculty & Project Demonstration'}</span>
+              </div>
+              <p className="text-[11px] text-amber-800 leading-snug">
+                {language === 'hi'
+                  ? 'अकादमिक मूल्यांकन के लिए स्पष्ट रूप से चिह्नित डेमो एडमिन डैशबोर्ड देखें जिसमें सभी फ्लीट रिकॉर्ड, बुकिंग एवं विश्लेषण सुरक्षित सैंडबॉक्स में उपलब्ध हैं।'
+                  : 'Evaluating this academic project? Launch the clearly labeled Demo Admin Dashboard with sample fleet records, bookings, and platform KPIs.'}
+              </p>
+              <Link
+                to="/admin/demo"
+                className="w-full py-2.5 px-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
               >
-                <span>{language === 'hi' ? `[डेमो] स्विच करें (${allowedRoles[0]})` : `[Demo] Switch to ${allowedRoles[0]}`}</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-200" />
+                <span>{language === 'hi' ? 'डेमो एडमिन एक्सेस खोलें' : 'Open Demo Admin Access'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
+              </Link>
+            </div>
+          )}
 
+          <div className="pt-2 flex flex-col sm:flex-row gap-2">
             <Link
               to="/"
-              className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
+              className="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{language === 'hi' ? 'होम पर जाएं' : 'Back Home'}</span>
