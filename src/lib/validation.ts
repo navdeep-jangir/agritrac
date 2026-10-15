@@ -265,7 +265,8 @@ export function getCancellationEligibility(booking: Booking, now: Date = new Dat
 export function canUserModifyBooking(
   currentUser: UserProfile | null,
   booking: Booking,
-  newStatus: BookingStatus
+  newStatus: BookingStatus,
+  fallbackOwnerId?: string
 ): { allowed: boolean; reason?: string } {
   if (!currentUser) {
     return { allowed: false, reason: 'Authentication required.' };
@@ -288,12 +289,16 @@ export function canUserModifyBooking(
     return { allowed: false, reason: 'Farmers can only cancel eligible booking requests.' };
   }
 
-  // Tractor owner can accept, reject, start, complete, or exceptionally cancel
-  const tractorOwnerId = booking.tractor?.owner_id;
-  if (currentUser.role === 'owner' && (currentUser.id === tractorOwnerId || currentUser.role === 'owner')) {
-    if (['confirmed', 'rejected', 'in_progress', 'completed', 'cancelled'].includes(newStatus)) {
-      return { allowed: true };
+  // Tractor owner can accept, reject, start, complete, or exceptionally cancel ONLY their own tractor's bookings
+  const tractorOwnerId = booking.tractor?.owner_id || fallbackOwnerId;
+  if (currentUser.role === 'owner') {
+    if (tractorOwnerId && currentUser.id === tractorOwnerId) {
+      if (['confirmed', 'rejected', 'in_progress', 'completed', 'cancelled'].includes(newStatus)) {
+        return { allowed: true };
+      }
+      return { allowed: false, reason: 'Invalid status transition requested by owner.' };
     }
+    return { allowed: false, reason: 'Tractor owners cannot modify bookings belonging to other owners.' };
   }
 
   return { allowed: false, reason: 'You do not have permission to perform this action.' };

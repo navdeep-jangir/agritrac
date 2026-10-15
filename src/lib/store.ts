@@ -6,7 +6,7 @@ const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
   PROFILES: 'agritrac_profiles_v1',
   TRACTORS: 'agritrac_tractors_v3',
-  BOOKINGS: 'agritrac_bookings_v3',
+  BOOKINGS: 'agritrac_bookings_v4',
   REVIEWS: 'agritrac_reviews_v1',
   NOTIFICATIONS: 'agritrac_notifications_v1',
   LANGUAGE: 'agritrac_lang_v1',
@@ -120,10 +120,14 @@ export const AgritracStore = {
     return this.getTractors().filter(t => t.owner_id === ownerId);
   },
 
-  saveTractor(tractor: TractorListing): TractorListing {
+  saveTractor(tractor: TractorListing, modifierUser?: UserProfile | null): { success: boolean; tractor?: TractorListing; error?: string } {
     const tractors = this.getTractors();
     const index = tractors.findIndex(t => t.id === tractor.id);
     if (index >= 0) {
+      const existing = tractors[index];
+      if (modifierUser && modifierUser.role !== 'admin' && existing.owner_id !== modifierUser.id) {
+        return { success: false, error: 'Unauthorized: You cannot modify a tractor you do not own.' };
+      }
       tractors[index] = { ...tractor, updated_at: new Date().toISOString() };
     } else {
       tractors.unshift({
@@ -133,7 +137,7 @@ export const AgritracStore = {
       });
     }
     setToStorage(STORAGE_KEYS.TRACTORS, tractors);
-    return tractor;
+    return { success: true, tractor };
   },
 
   deleteTractor(id: string): void {
@@ -272,7 +276,8 @@ export const AgritracStore = {
     const currentUser = this.getCurrentUser();
 
     // Authorization check
-    const authCheck = canUserModifyBooking(currentUser, booking, newStatus);
+    const tractor = this.getTractorById(booking.tractor_id);
+    const authCheck = canUserModifyBooking(currentUser, booking, newStatus, tractor?.owner_id);
     if (!authCheck.allowed) {
       return { success: false, error: authCheck.reason };
     }
@@ -295,7 +300,6 @@ export const AgritracStore = {
     setToStorage(STORAGE_KEYS.BOOKINGS, bookings);
 
     // Notify farmer of status change
-    const tractor = this.getTractorById(booking.tractor_id);
     const statusTextHi: Record<BookingStatus, string> = {
       pending: 'लंबित है',
       confirmed: 'स्वीकृत हो गया है!',

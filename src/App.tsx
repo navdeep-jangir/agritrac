@@ -145,6 +145,7 @@ export const App: React.FC = () => {
                 />
 
                 {/* 16. Admin Dashboard (Admin Only) */}
+                <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
                 <Route
                   path="/admin/dashboard"
                   element={

@@ -6,7 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ReviewModal } from '@/components/booking/ReviewModal';
-import { formatDate, formatCurrency } from '@/lib/utils';
+import { formatDate, formatDateTime, formatCurrency } from '@/lib/utils';
 import { getCancellationEligibility } from '@/lib/validation';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
@@ -245,7 +245,7 @@ export const FarmerBookingsPage: React.FC = () => {
                         <span>{booking.cancellation_reason || (language === 'hi' ? 'किसान द्वारा रद्द' : 'Cancelled')}</span>
                         {booking.cancelled_at && (
                           <span className="block text-[10px] text-red-600 mt-0.5">
-                            {formatDate(booking.cancelled_at, language)}
+                            {formatDateTime(booking.cancelled_at, language)}
                           </span>
                         )}
                       </div>

@@ -74,6 +74,26 @@ export const BookingCheckoutPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  // Real-time calculation of transparent price
+  const pricing = useMemo(() => {
+    if (!tractor) {
+      return {
+        baseRental: 0,
+        driverCharges: 0,
+        equipmentCharges: 0,
+        serviceFee: 80,
+        total: 0,
+      };
+    }
+    return calculateBookingPrice({
+      hourlyRate: tractor.hourly_rate,
+      durationHours,
+      withDriver,
+      driverHourlyRate: tractor.driver_hourly_rate,
+      selectedImplements,
+    });
+  }, [tractor, durationHours, withDriver, selectedImplements]);
+
   if (!tractor) {
     return (
       <div className="min-h-screen bg-[#F7FAF5] py-16 px-4 text-center">
@@ -98,17 +118,6 @@ export const BookingCheckoutPage: React.FC = () => {
       </div>
     );
   }
-
-  // Real-time calculation of transparent price
-  const pricing = useMemo(() => {
-    return calculateBookingPrice({
-      hourlyRate: tractor.hourly_rate,
-      durationHours,
-      withDriver,
-      driverHourlyRate: tractor.driver_hourly_rate,
-      selectedImplements,
-    });
-  }, [tractor, durationHours, withDriver, selectedImplements]);
 
   const handleImplementToggle = (imp: string) => {
     if (selectedImplements.includes(imp)) {

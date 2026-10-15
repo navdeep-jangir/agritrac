@@ -68,7 +68,7 @@ export const Home: React.FC = () => {
             <div className="space-y-2 text-center lg:text-left">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/90 text-emerald-800 text-xs font-bold border border-emerald-200">
                 <Sparkles className="w-3.5 h-3.5 text-[#F4C542] fill-[#F4C542]" />
-                <span>{language === 'hi' ? 'सीधा मालिक से — कोई कमीशन नहीं' : 'Direct from Owner — Zero Middlemen'}</span>
+                <span>{t('home.directFromOwner')}</span>
               </div>
 
               {/* Welcoming Headline */}
@@ -150,7 +150,7 @@ export const Home: React.FC = () => {
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      {language === 'hi' ? 'अन्य तारीख' : 'Pick Date'}
+                      {t('home.pickDate')}
                     </button>
                   </div>
 
@@ -181,7 +181,7 @@ export const Home: React.FC = () => {
                     >
                       {['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '14:00', '16:00'].map((time) => (
                         <option key={time} value={time}>
-                          {time} {Number(time.split(':')[0]) < 12 ? (language === 'hi' ? 'सुबह' : 'AM') : (language === 'hi' ? 'दोपहर/शाम' : 'PM')}
+                          {time} {Number(time.split(':')[0]) < 12 ? 'AM' : 'PM'}
                         </option>
                       ))}
                     </select>
@@ -227,15 +227,15 @@ export const Home: React.FC = () => {
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600 font-bold">
                 <span className="flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#1F6B3B]" />
-                  <span>{language === 'hi' ? 'सत्यापित ट्रैक्टर' : 'Verified Tractors'}</span>
+                  <span>{t('home.trustBadges.verified')}</span>
                 </span>
                 <span className="flex items-center gap-1">
                   <Banknote className="w-3.5 h-3.5 text-[#1F6B3B]" />
-                  <span>{language === 'hi' ? 'काम बाद नकद' : 'Cash on Work'}</span>
+                  <span>{t('home.trustBadges.cashOption')}</span>
                 </span>
                 <span className="flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#1F6B3B]" />
-                  <span>{language === 'hi' ? 'कोई गुप्त शुल्क नहीं' : 'Zero Hidden Fees'}</span>
+                  <span>{t('home.trustBadges.transparent')}</span>
                 </span>
               </div>
             </div>
@@ -255,13 +255,13 @@ export const Home: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
               <div className="absolute bottom-6 left-6 right-6 text-white space-y-1">
                 <div className="inline-block px-2.5 py-1 rounded-lg bg-[#F4C542] text-slate-950 text-[11px] font-black uppercase tracking-wider mb-1">
-                  {language === 'hi' ? 'महिंद्रा • स्वराज • जॉन डियर' : 'Mahindra • Swaraj • John Deere'}
+                  {t('home.topBrandsBadge')}
                 </div>
                 <h3 className="text-xl font-black leading-tight">
-                  {language === 'hi' ? '40 से 55 HP के आधुनिक ट्रैक्टर' : '40 to 55 HP Modern Machines'}
+                  {t('home.modernMachines')}
                 </h3>
                 <p className="text-xs text-slate-200">
-                  {language === 'hi' ? 'रोटावेटर, कल्टीवेटर और लेजर लेवलर के साथ उपलब्ध' : 'Available with Rotavator, Cultivator & Leveller'}
+                  {t('home.implementsDesc')}
                 </p>
               </div>
             </div>
@@ -271,7 +271,7 @@ export const Home: React.FC = () => {
               <div className="flex items-center gap-2">
                 <PhoneCall className="w-4 h-4 text-[#1F6B3B]" />
                 <span className="font-bold text-slate-800">
-                  {language === 'hi' ? 'फोन पर बुक करने के लिए:' : 'Book over phone:'}
+                  {t('home.bookOverPhone')}
                 </span>
               </div>
               <a href="tel:18008892474" className="font-black text-[#1F6B3B] hover:underline">
@@ -290,7 +290,7 @@ export const Home: React.FC = () => {
               {t('home.threeSteps.title')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
-              {language === 'hi' ? 'कोई जटिल प्रक्रिया नहीं — सीधे खेत पर ट्रैक्टर मंगवाएं' : 'No complicated process — get a tractor to your farm in seconds'}
+              {t('home.noComplicatedProcess')}
             </p>
           </div>
 
@@ -393,12 +393,12 @@ export const Home: React.FC = () => {
                       </h3>
                     </div>
                     <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                      {tractor.has_driver ? (language === 'hi' ? 'ड्राइवर सहित' : 'With Driver') : 'Self-Drive'}
+                      {tractor.has_driver ? t('home.withDriver') : t('home.selfDrive')}
                     </span>
                   </div>
 
                   <p className="text-xs text-slate-500 line-clamp-1">
-                    उपकरण: {tractor.implements.slice(0, 3).join(', ')}
+                    {t('tractor.implementsAvailable')}: {tractor.implements.slice(0, 3).join(', ')}
                   </p>
                 </div>
               </div>
@@ -406,7 +406,7 @@ export const Home: React.FC = () => {
               {/* Price & One-click Select Tractor Button */}
               <div className="p-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">{language === 'hi' ? 'किराया' : 'Rate'}</span>
+                  <span className="text-[10px] text-slate-400 font-bold block">{t('home.rate')}</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-lg font-black text-[#1F6B3B]">{formatCurrency(tractor.hourly_rate)}</span>
                     <span className="text-[11px] text-slate-500">/hr</span>
@@ -417,7 +417,7 @@ export const Home: React.FC = () => {
                   to={`/book/${tractor.id}`}
                   className="py-2.5 px-4 bg-[#1F6B3B] hover:bg-[#12452A] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-1"
                 >
-                  <span>{language === 'hi' ? 'यह चुनें' : 'Select'}</span>
+                  <span>{t('home.select')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
@@ -431,13 +431,13 @@ export const Home: React.FC = () => {
         <div className="bg-gradient-to-r from-amber-800 to-amber-950 text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-md">
           <div className="space-y-1 text-center sm:text-left">
             <span className="text-xs font-black uppercase text-amber-300 tracking-wider">
-              {language === 'hi' ? 'ट्रैक्टर मालिकों के लिए' : 'For Tractor Owners'}
+              {t('home.forOwners')}
             </span>
             <h3 className="text-xl sm:text-2xl font-black">
-              {language === 'hi' ? 'क्या आपके पास ट्रैक्टर है? AgriTrac से कमाएं' : 'Own a tractor? Earn up to ₹45,000/month'}
+              {t('home.ownerBannerTitle')}
             </h3>
             <p className="text-xs sm:text-sm text-amber-100">
-              {language === 'hi' ? 'मुफ़्त रजिस्ट्रेशन करें और सीधे किसानों से बुकिंग प्राप्त करें।' : 'Free listing with instant alerts and direct farmer payments.'}
+              {t('home.ownerBannerDesc')}
             </p>
           </div>
 

@@ -35,14 +35,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, ch
           </p>
 
           <div className="pt-2 flex flex-col sm:flex-row gap-2">
-            {/* Quick demo switch helper */}
-            <button
-              onClick={() => switchRole(allowedRoles[0])}
-              className="flex-1 py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
-            >
-              <span>{language === 'hi' ? `स्विच करें (${allowedRoles[0]})` : `Switch to ${allowedRoles[0]}`}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {/* Quick demo switch helper: only available in local dev or explicit test mode */}
+            {(import.meta.env.DEV || (typeof window !== 'undefined' && window.localStorage?.getItem('agritrac_dev_demo') === 'true')) && (
+              <button
+                onClick={() => switchRole(allowedRoles[0])}
+                className="flex-1 py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              >
+                <span>{language === 'hi' ? `[डेमो] स्विच करें (${allowedRoles[0]})` : `[Demo] Switch to ${allowedRoles[0]}`}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
 
             <Link
               to="/"

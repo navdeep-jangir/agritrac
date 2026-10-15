@@ -27,11 +27,38 @@ export function formatDate(dateString: string, lang: string = 'en'): string {
   };
   const locale = localeMap[lang] || 'en-IN';
   return date.toLocaleDateString(locale, {
+    timeZone: 'Asia/Kolkata',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
 }
+
+export function formatDateTime(dateString: string, lang: string = 'en'): string {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  const localeMap: Record<string, string> = {
+    hi: 'hi-IN',
+    en: 'en-IN',
+    pa: 'pa-IN',
+    gu: 'gu-IN',
+    mr: 'mr-IN',
+    bn: 'bn-IN',
+    ta: 'ta-IN',
+  };
+  const locale = localeMap[lang] || 'en-IN';
+  return date.toLocaleString(locale, {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export const PLATFORM_SERVICE_FEE = 80;
 
 export interface PricingParams {
   hourlyRate: number;
@@ -53,7 +80,7 @@ export function calculateBookingPrice({
   // Implement rental flat charge per implement (₹150 per implement)
   const equipmentCharges = selectedImplements.length * 150;
   // Transparent platform service fee (fixed nominal ₹80 to keep it affordable for rural farmers)
-  const serviceFee = 80;
+  const serviceFee = PLATFORM_SERVICE_FEE;
   const total = baseRental + driverCharges + equipmentCharges + serviceFee;
 
   return {

@@ -84,7 +84,21 @@
     "benefitOwner3": "Direct payments and transparent rental records",
     "benefitOwner4": "Free platform registration with zero upfront listing fees",
     "testimonialsTitle": "What Farmers Say",
-    "faqTitle": "Frequently Asked Questions"
+    "faqTitle": "Frequently Asked Questions",
+    "directFromOwner": "Direct from Owner — Zero Middlemen",
+    "pickDate": "Pick Date",
+    "withDriver": "With Driver",
+    "selfDrive": "Self-Drive",
+    "rate": "Rate",
+    "select": "Select",
+    "forOwners": "For Tractor Owners",
+    "ownerBannerTitle": "Own a tractor? Earn up to ₹45,000/month",
+    "ownerBannerDesc": "Free listing with instant alerts and direct farmer payments.",
+    "bookOverPhone": "Book over phone:",
+    "topBrandsBadge": "Mahindra • Swaraj • John Deere",
+    "modernMachines": "40 to 55 HP Modern Machines",
+    "implementsDesc": "Available with Rotavator, Cultivator & Leveller",
+    "noComplicatedProcess": "No complicated process - get a tractor to your farm in seconds"
   },
   "search": {
     "title": "Select a Tractor",

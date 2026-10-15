@@ -7,7 +7,7 @@ import { AgritracStore } from '@/lib/store';
 import { BookingTimeline } from '@/components/booking/BookingTimeline';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ReviewModal } from '@/components/booking/ReviewModal';
-import { formatDate, formatCurrency } from '@/lib/utils';
+import { formatDate, formatDateTime, formatCurrency } from '@/lib/utils';
 import {
   Tractor,
   Calendar,
@@ -267,7 +267,7 @@ export const BookingTrackingPage: React.FC = () => {
                   <p className="text-[10px] text-red-600">
                     {language === 'hi' ? 'रद्दकर्ता: ' : 'Cancelled By: '}
                     <strong>{booking.cancelled_by}</strong>
-                    {booking.cancelled_at && ` • ${booking.cancelled_at.slice(0, 16).replace('T', ' ')}`}
+                    {booking.cancelled_at && ` • ${formatDateTime(booking.cancelled_at, language)}`}
                   </p>
                 )}
               </div>

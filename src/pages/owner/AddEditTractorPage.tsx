@@ -62,29 +62,42 @@ export const AddEditTractorPage: React.FC = () => {
   useEffect(() => {
     if (isEditing && id) {
       const existing = AgritracStore.getTractorById(id);
-      if (existing) {
-        setBrand(existing.brand);
-        setModel(existing.model);
-        setHorsepower(existing.horsepower);
-        setYearOfMfg(existing.year_of_mfg);
-        setRegNumber(existing.registration_number);
-        setHourlyRate(existing.hourly_rate);
-        setDailyRate(existing.daily_rate);
-        setHasDriver(existing.has_driver);
-        setDriverHourlyRate(existing.driver_hourly_rate);
-        setVillage(existing.location_village);
-        setDistrict(existing.district);
-        setState(existing.state);
-        setPincode(existing.pincode);
-        setServiceRadiusKm(existing.service_radius_km);
-        setSelectedImplements(existing.implements);
-        setDescription(existing.description);
-        if (existing.images.length > 0) {
-          setImageUrl(existing.images[0]);
-        }
+      if (!existing) {
+        navigate('/owner/dashboard');
+        return;
+      }
+      // Authorization guard: User must own this tractor or be an admin
+      if (user && user.role !== 'admin' && existing.owner_id !== user.id) {
+        alert(
+          language === 'hi'
+            ? 'अनधिकृत: आप केवल अपने स्वामित्व वाले ट्रैक्टर को ही संपादित कर सकते हैं।'
+            : 'Unauthorized: You can only edit tractors that you own.'
+        );
+        navigate('/owner/dashboard');
+        return;
+      }
+
+      setBrand(existing.brand);
+      setModel(existing.model);
+      setHorsepower(existing.horsepower);
+      setYearOfMfg(existing.year_of_mfg);
+      setRegNumber(existing.registration_number);
+      setHourlyRate(existing.hourly_rate);
+      setDailyRate(existing.daily_rate);
+      setHasDriver(existing.has_driver);
+      setDriverHourlyRate(existing.driver_hourly_rate);
+      setVillage(existing.location_village);
+      setDistrict(existing.district);
+      setState(existing.state);
+      setPincode(existing.pincode);
+      setServiceRadiusKm(existing.service_radius_km);
+      setSelectedImplements(existing.implements);
+      setDescription(existing.description);
+      if (existing.images.length > 0) {
+        setImageUrl(existing.images[0]);
       }
     }
-  }, [isEditing, id]);
+  }, [isEditing, id, user, language, navigate]);
 
   const handleImplementToggle = (imp: string) => {
     if (selectedImplements.includes(imp)) {
@@ -97,11 +110,22 @@ export const AddEditTractorPage: React.FC = () => {
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const existing = isEditing && id ? AgritracStore.getTractorById(id) : null;
+    if (isEditing && existing && user && user.role !== 'admin' && existing.owner_id !== user.id) {
+      alert(
+        language === 'hi'
+          ? 'अनधिकृत: आपके पास इस ट्रैक्टर को सहेजने की अनुमति नहीं है।'
+          : 'Unauthorized: You do not have permission to modify this tractor.'
+      );
+      navigate('/owner/dashboard');
+      return;
+    }
+
     const tractorData: TractorListing = {
       id: isEditing && id ? id : `tractor-${Date.now()}`,
-      owner_id: user?.id || 'user-owner-1',
-      owner_name: user?.full_name || 'बलविंदर सिंह',
-      owner_phone: user?.phone || '+91 98123 45678',
+      owner_id: existing ? existing.owner_id : (user?.id || 'user-owner-1'),
+      owner_name: existing ? existing.owner_name : (user?.full_name || 'बलविंदर सिंह'),
+      owner_phone: existing ? existing.owner_phone : (user?.phone || '+91 98123 45678'),
       brand,
       model,
       horsepower: Number(horsepower),
@@ -119,14 +143,18 @@ export const AddEditTractorPage: React.FC = () => {
       distance_km: 5.0,
       implements: selectedImplements,
       description,
-      status: 'active',
-      rating: 4.8,
-      total_reviews: 1,
+      status: existing?.status || 'active',
+      rating: existing?.rating || 4.8,
+      total_reviews: existing?.total_reviews || 1,
       images: [imageUrl],
-      created_at: new Date().toISOString(),
+      created_at: existing?.created_at || new Date().toISOString(),
     };
 
-    AgritracStore.saveTractor(tractorData);
+    const saveResult = AgritracStore.saveTractor(tractorData, user);
+    if (!saveResult.success) {
+      alert(saveResult.error || 'Failed to save tractor listing');
+      return;
+    }
 
     try {
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });

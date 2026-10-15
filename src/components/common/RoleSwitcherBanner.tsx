@@ -58,17 +58,19 @@ export const RoleSwitcherBanner: React.FC = () => {
             <span>Owner (मालिक)</span>
           </button>
 
-          <button
-            onClick={() => switchRole('admin')}
-            className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1 text-[11px] ${
-              role === 'admin'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            <Shield className="w-3 h-3" />
-            <span>Admin</span>
-          </button>
+          {(import.meta.env.DEV || (typeof window !== 'undefined' && window.localStorage?.getItem('agritrac_dev_demo') === 'true')) && (
+            <button
+              onClick={() => switchRole('admin')}
+              className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1 text-[11px] ${
+                role === 'admin'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              <Shield className="w-3 h-3" />
+              <span>Admin</span>
+            </button>
+          )}
 
           <div className="h-3 w-px bg-slate-700 mx-1 hidden sm:block" />
 

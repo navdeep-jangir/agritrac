@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Booking } from '@/types/database';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
@@ -93,7 +93,7 @@ export const AdminDashboard: React.FC = () => {
     const target = AgritracStore.getTractorById(tractorId);
     if (target) {
       target.status = newStatus;
-      AgritracStore.saveTractor(target);
+      AgritracStore.saveTractor(target, user);
       setTractorsList(AgritracStore.getTractors());
     }
   };
@@ -647,7 +647,7 @@ export const AdminDashboard: React.FC = () => {
                   <strong>{language === 'hi' ? 'रद्दकर्ता: ' : 'Cancelled By: '}</strong>
                   {selectedBooking.cancelled_by || 'Unknown'} •{' '}
                   {selectedBooking.cancelled_at
-                    ? selectedBooking.cancelled_at.slice(0, 16).replace('T', ' ')
+                    ? formatDateTime(selectedBooking.cancelled_at, language)
                     : 'Recorded'}
                 </p>
               </div>
