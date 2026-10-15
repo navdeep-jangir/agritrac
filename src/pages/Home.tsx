@@ -40,7 +40,7 @@ export const Home: React.FC = () => {
   const [startTime, setStartTime] = useState('08:00');
   const [durationHours, setDurationHours] = useState(4);
 
-  const nearbyTractors = AgritracStore.getTractors().slice(0, 3);
+  const nearbyTractors = AgritracStore.getTractors().filter(t => t.status === 'active').slice(0, 3);
 
   const handleUseMyLocation = () => {
     setLocation('रामपुर (Rampur, Karnal)');

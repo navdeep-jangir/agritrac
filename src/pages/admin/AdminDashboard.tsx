@@ -6,7 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { Booking } from '@/types/database';
+import { Booking, BookingStatus, TractorListing, TractorStatus, UserProfile } from '@/types/database';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
   ShieldAlert,
@@ -25,12 +25,14 @@ import {
   MapPin,
   Phone,
   Eye,
-  FileText,
-  Star,
   ShieldCheck,
-  ChevronRight,
   Info,
-  ArrowLeft
+  ArrowLeft,
+  RefreshCw,
+  Trash2,
+  UserX,
+  UserCheck,
+  Play
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -45,24 +47,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
   const [activeTab, setActiveTab] = useState<'listings' | 'bookings' | 'users'>('listings');
 
   // Dynamic store data with state for reactive updates
-  const [tractorsList, setTractorsList] = useState(() => AgritracStore.getTractors());
+  const [tractorsList, setTractorsList] = useState<TractorListing[]>(() => AgritracStore.getTractors());
   const [bookingsList, setBookingsList] = useState<Booking[]>(() => AgritracStore.getBookings());
-  const allProfiles = AgritracStore.getAllProfiles();
+  const [usersList, setUsersList] = useState<UserProfile[]>(() => AgritracStore.getAllProfiles());
 
-  // Search & filter states for Bookings
+  // Tractor Search & Filters
+  const [tractorSearch, setTractorSearch] = useState('');
+  const [tractorStatusFilter, setTractorStatusFilter] = useState<'all' | TractorStatus>('all');
+
+  // Booking Search & Filters
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingStatusFilter, setBookingStatusFilter] = useState<
     'all' | 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled'
   >('all');
 
-  // Selected Booking for Ride Details Modal
+  // User Search & Filters
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'farmer' | 'owner'>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+
+  // Modals state
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [adminCancelReason, setAdminCancelReason] = useState('');
   const [showAdminCancelConfirm, setShowAdminCancelConfirm] = useState(false);
-  const [demoToast, setDemoToast] = useState<string | null>(null);
 
-  const showDemoNotice = (msg: string) => {
-    setDemoToast(msg);
+  const [deleteTractorModal, setDeleteTractorModal] = useState<TractorListing | null>(null);
+  const [suspendUserModal, setSuspendUserModal] = useState<UserProfile | null>(null);
+  const [inspectUserModal, setInspectUserModal] = useState<UserProfile | null>(null);
+  const [showResetModal, setShowResetModal] = useState(false);
+
+  const [demoToast, setDemoToast] = useState<{ msg: string; type: 'success' | 'info' | 'warning' } | null>(null);
+
+  const showNotice = (msg: string, type: 'success' | 'info' | 'warning' = 'info') => {
+    setDemoToast({ msg, type });
     setTimeout(() => setDemoToast(null), 5000);
   };
 
@@ -76,7 +93,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
   const completedRidesCount = bookingsList.filter((b) => b.status === 'completed').length;
   const cancelledRidesCount = bookingsList.filter((b) => b.status === 'cancelled').length;
 
-  // Filtered Bookings calculation
+  const pendingTractorsCount = tractorsList.filter((t) => t.status === 'pending_approval').length;
+  const activeTractorsCount = tractorsList.filter((t) => t.status === 'active').length;
+
+  const activeUsersCount = usersList.filter((u) => u.is_active !== false).length;
+  const suspendedUsersCount = usersList.filter((u) => u.is_active === false).length;
+
+  // Filtered Tractors
+  const filteredTractors = tractorsList.filter((t) => {
+    const matchesStatus = tractorStatusFilter === 'all' || t.status === tractorStatusFilter;
+    const q = tractorSearch.toLowerCase().trim();
+    if (!q) return matchesStatus;
+
+    const brandModel = `${t.brand} ${t.model}`.toLowerCase();
+    const ownerName = (t.owner_name || '').toLowerCase();
+    const loc = `${t.location_village} ${t.district}`.toLowerCase();
+    return matchesStatus && (brandModel.includes(q) || ownerName.includes(q) || loc.includes(q));
+  });
+
+  // Filtered Bookings
   const filteredBookings = bookingsList.filter((b) => {
     const matchesStatus = bookingStatusFilter === 'all' || b.status === bookingStatusFilter;
     const q = bookingSearch.toLowerCase().trim();
@@ -98,129 +133,225 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
     );
   });
 
-  const handleToggleTractorStatus = (
-    tractorId: string,
-    newStatus: 'active' | 'paused' | 'rejected'
-  ) => {
-    if (isDemoMode) {
-      setTractorsList((prev) =>
-        prev.map((t) => (t.id === tractorId ? { ...t, status: newStatus } : t))
-      );
-      showDemoNotice(
-        language === 'hi'
-          ? `[डेमो मोड] ट्रैक्टर स्थिति को '${newStatus}' में बदला गया (सिम्युलेटेड)। प्रोडक्शन डेटा सुरक्षित है।`
-          : `[Demo Mode] Tractor status updated to '${newStatus}' (simulated). Production database remains protected.`
-      );
-      return;
-    }
+  // Filtered Users
+  const filteredUsers = usersList.filter((u) => {
+    const matchesRole = userRoleFilter === 'all' || u.role === userRoleFilter;
+    const isSuspended = u.is_active === false;
+    const matchesStatus =
+      userStatusFilter === 'all' ||
+      (userStatusFilter === 'active' && !isSuspended) ||
+      (userStatusFilter === 'suspended' && isSuspended);
 
-    const target = AgritracStore.getTractorById(tractorId);
-    if (target) {
-      target.status = newStatus;
-      AgritracStore.saveTractor(target, user);
-      setTractorsList(AgritracStore.getTractors());
+    const q = userSearch.toLowerCase().trim();
+    if (!q) return matchesRole && matchesStatus;
+
+    const fullName = u.full_name.toLowerCase();
+    const phone = u.phone.toLowerCase();
+    const loc = `${u.village} ${u.district}`.toLowerCase();
+    return matchesRole && matchesStatus && (fullName.includes(q) || phone.includes(q) || loc.includes(q));
+  });
+
+  // --- ACTIONS: TRACTORS ---
+  const handleUpdateTractorStatus = (tractorId: string, newStatus: TractorStatus) => {
+    const target = tractorsList.find((t) => t.id === tractorId);
+    if (!target) return;
+
+    const updated = { ...target, status: newStatus };
+    const res = AgritracStore.saveTractor(updated, user, true);
+
+    if (res.success) {
+      const refreshed = AgritracStore.getTractors();
+      setTractorsList(refreshed);
+      const statusLabel =
+        newStatus === 'active'
+          ? 'Approved & Verified'
+          : newStatus === 'paused'
+          ? 'Paused / Suspended'
+          : newStatus === 'rejected'
+          ? 'Rejected'
+          : 'Pending';
+      showNotice(`Tractor ${target.brand} ${target.model} status updated to: ${statusLabel}.`, 'success');
+    } else {
+      showNotice(res.error || 'Failed to update tractor status', 'warning');
     }
   };
 
+  const handleConfirmDeleteTractor = () => {
+    if (!deleteTractorModal) return;
+    const target = deleteTractorModal;
+    AgritracStore.deleteTractor(target.id);
+    const refreshed = AgritracStore.getTractors();
+    setTractorsList(refreshed);
+    setDeleteTractorModal(null);
+    showNotice(`Tractor ${target.brand} ${target.model} deleted from listing catalog.`, 'warning');
+  };
+
+  // --- ACTIONS: BOOKINGS ---
   const handleAdminCancelBooking = () => {
     if (!selectedBooking) return;
     const reason =
-      adminCancelReason ||
+      adminCancelReason.trim() ||
       (language === 'hi'
         ? 'प्रशासक द्वारा निरस्त (Dispute / Admin Resolution)'
         : 'Administrative Cancellation / Dispute resolution');
-
-    if (isDemoMode) {
-      const updatedTime = new Date().toISOString();
-      const updatedBooking: Booking = {
-        ...selectedBooking,
-        status: 'cancelled',
-        cancelled_at: updatedTime,
-        cancellation_reason: reason,
-        cancelled_by: 'Demo Admin (Reviewer)',
-      };
-
-      setBookingsList((prev) =>
-        prev.map((b) => (b.id === selectedBooking.id ? updatedBooking : b))
-      );
-      setSelectedBooking(updatedBooking);
-      setShowAdminCancelConfirm(false);
-      setAdminCancelReason('');
-      showDemoNotice(
-        language === 'hi'
-          ? '[डेमो मोड] बुकिंग निरस्तीकरण सफलतापूर्वक सिम्युलेट किया गया। प्रोडक्शन डेटा सुरक्षित है।'
-          : '[Demo Mode] Booking cancellation successfully simulated. Production database remains protected.'
-      );
-      return;
-    }
 
     const res = AgritracStore.updateBookingStatus(
       selectedBooking.id,
       'cancelled',
       reason,
-      'AgriTrac Platform Admin'
+      isDemoMode ? 'Demo Platform Admin' : 'AgriTrac Platform Admin',
+      true
     );
 
     if (res.success && res.booking) {
-      const updatedList = AgritracStore.getBookings();
-      setBookingsList(updatedList);
+      const refreshed = AgritracStore.getBookings();
+      setBookingsList(refreshed);
       setSelectedBooking(res.booking);
       setShowAdminCancelConfirm(false);
       setAdminCancelReason('');
+      showNotice(`Ride #${selectedBooking.id.slice(-6)} has been cancelled by Admin.`, 'warning');
     } else {
-      alert(res.error || 'Failed to cancel');
+      showNotice(res.error || 'Failed to cancel booking', 'warning');
     }
+  };
+
+  const handleAdminAdvanceStatus = (newStatus: BookingStatus) => {
+    if (!selectedBooking) return;
+    const res = AgritracStore.updateBookingStatus(
+      selectedBooking.id,
+      newStatus,
+      undefined,
+      isDemoMode ? 'Demo Admin' : 'Admin',
+      true
+    );
+
+    if (res.success && res.booking) {
+      const refreshed = AgritracStore.getBookings();
+      setBookingsList(refreshed);
+      setSelectedBooking(res.booking);
+      showNotice(`Ride #${selectedBooking.id.slice(-6)} status updated to ${newStatus.toUpperCase()}.`, 'success');
+    } else {
+      showNotice(res.error || 'Failed to advance status', 'warning');
+    }
+  };
+
+  // --- ACTIONS: USERS ---
+  const handleConfirmSuspendUser = () => {
+    if (!suspendUserModal) return;
+    const target = suspendUserModal;
+    const res = AgritracStore.updateUserProfileById(target.id, { is_active: false });
+    if (res) {
+      const refreshed = AgritracStore.getAllProfiles();
+      setUsersList(refreshed);
+      setSuspendUserModal(null);
+      if (inspectUserModal?.id === target.id) {
+        setInspectUserModal(res);
+      }
+      showNotice(`User account ${target.full_name} has been suspended.`, 'warning');
+    }
+  };
+
+  const handleReactivateUser = (target: UserProfile) => {
+    const res = AgritracStore.updateUserProfileById(target.id, { is_active: true });
+    if (res) {
+      const refreshed = AgritracStore.getAllProfiles();
+      setUsersList(refreshed);
+      if (inspectUserModal?.id === target.id) {
+        setInspectUserModal(res);
+      }
+      showNotice(`User account ${target.full_name} has been reactivated.`, 'success');
+    }
+  };
+
+  // --- ACTIONS: RESET DEMO DATA ---
+  const handleConfirmResetDemo = () => {
+    AgritracStore.resetToDemo();
+    const refreshedTractors = AgritracStore.getTractors();
+    const refreshedBookings = AgritracStore.getBookings();
+    const refreshedUsers = AgritracStore.getAllProfiles();
+
+    setTractorsList(refreshedTractors);
+    setBookingsList(refreshedBookings);
+    setUsersList(refreshedUsers);
+    setShowResetModal(false);
+    showNotice(
+      language === 'hi'
+        ? 'सभी डेमो डेटा को बेसलाइन स्थिति में रीसेट कर दिया गया है। न्यू हॉलैंड 3630 TX पुनः स्वीकृति हेतु लंबित है।'
+        : 'All demo data reset to baseline. Tractor #108 (New Holland 3630 TX) is restored to pending approval.',
+      'info'
+    );
   };
 
   return (
     <div className="min-h-screen bg-[#F7FAF5] py-8 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Clearly Labeled Demo Admin Mode Banner for Faculty Demonstration */}
-        {isDemoMode && (
-          <div className="bg-gradient-to-r from-amber-900 via-slate-900 to-amber-950 text-white rounded-3xl p-5 border border-amber-500/40 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-6 h-6 text-amber-400" />
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider">
-                    DEMO ADMIN ACCESS
-                  </span>
-                  <span className="font-extrabold text-sm sm:text-base text-white">
-                    Faculty Project Demonstration Mode
-                  </span>
-                </div>
-                <p className="text-xs text-amber-100/90 leading-relaxed max-w-2xl">
-                  {language === 'hi'
-                    ? 'अकादमिक प्रस्तुति के लिए सुरक्षित डेमो मोड: सभी फ्लीट रिकॉर्ड, बुकिंग एवं राजस्व मेट्रिक्स प्रदर्शित हैं। वास्तविक प्रोडक्शन डेटाबेस पूर्णतः सुरक्षित है।'
-                    : 'Sample platform operations preview with mock fleet records and bookings. Privileged production actions are simulated in this sandbox session. Real admin credentials remain protected.'}
-                </p>
-              </div>
+        <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-5 border border-amber-500/40 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-6 h-6 text-amber-400" />
             </div>
-
-            <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
-              <Link
-                to="/"
-                className="w-full md:w-auto px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-white/20"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Exit Demo / Back Home</span>
-              </Link>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider">
+                  DEMO — SAMPLE DATA ONLY
+                </span>
+                <span className="font-extrabold text-sm sm:text-base text-white">
+                  Faculty Demonstration & Evaluation Mode
+                </span>
+              </div>
+              <p className="text-xs text-amber-100/90 leading-relaxed max-w-2xl">
+                {language === 'hi'
+                  ? 'अकादमिक प्रस्तुति हेतु पूरी तरह सक्रिय एडमिन कंट्रोल। लिस्टिंग अनुमोदन, राइड निरस्तीकरण व उपयोगकर्ता प्रबंधन ब्राउज़र लोकल स्टोरेज (localStorage) में सुरक्षित रहते हैं।'
+                  : 'Fully functional operations center for faculty review. Listing approvals, cancellations, and user moderation persist to browser local storage. Real production database remains protected.'}
+              </p>
             </div>
           </div>
-        )}
 
-        {/* Demo feedback toast */}
+          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
+            <button
+              onClick={() => setShowResetModal(true)}
+              className="flex-1 md:flex-initial px-3.5 py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-amber-400/30 cursor-pointer"
+              title="Restore clean baseline dataset"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+              <span>Reset Demo Data</span>
+            </button>
+
+            <Link
+              to="/"
+              className="flex-1 md:flex-initial px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-white/20"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Exit Demo</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Dynamic feedback toast */}
         {demoToast && (
-          <div className="bg-amber-100 border-2 border-amber-500 text-amber-950 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-lg animate-in fade-in">
+          <div
+            className={`px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-lg animate-in fade-in border-2 ${
+              demoToast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                : demoToast.type === 'warning'
+                ? 'bg-amber-50 border-amber-500 text-amber-950'
+                : 'bg-blue-50 border-blue-500 text-blue-950'
+            }`}
+          >
             <span className="flex items-center gap-2">
-              <Info className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>{demoToast}</span>
+              {demoToast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : demoToast.type === 'warning' ? (
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              ) : (
+                <Info className="w-4 h-4 text-blue-600 shrink-0" />
+              )}
+              <span>{demoToast.msg}</span>
             </span>
             <button
               onClick={() => setDemoToast(null)}
-              className="text-amber-800 hover:text-amber-950 text-sm font-black ml-2 px-1"
+              className="text-slate-600 hover:text-slate-900 text-sm font-black ml-2 px-1 cursor-pointer"
             >
               ✕
             </button>
@@ -230,8 +361,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
         {/* Admin Header */}
         <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-500/20 text-blue-300 rounded-full text-xs font-bold mb-2 border border-blue-500/30">
-              <ShieldAlert className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/20 text-emerald-300 rounded-full text-xs font-bold mb-2 border border-emerald-500/30">
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>AgriTrac Central Administration</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -245,46 +376,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-mono text-emerald-400 border border-slate-700">
-              ● System Status: Healthy (Demo Mode)
+            <span className="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-mono text-emerald-400 border border-slate-700 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Local Storage: Active</span>
             </span>
           </div>
         </div>
 
-        {/* 4 Primary Platform KPI Cards */}
+        {/* 4 Primary Dynamic Platform KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+          {/* Card 1: Users */}
+          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-[11px] font-bold uppercase tracking-wider">
                 {language === 'hi' ? 'कुल उपयोगकर्ता' : 'Total Users'}
               </span>
               <Users className="w-4 h-4 text-emerald-700" />
             </div>
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 block mt-2">
-              {allProfiles.length}
-            </span>
+            <div className="flex items-baseline gap-2 mt-2">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900">
+                {usersList.length}
+              </span>
+              <span className="text-xs font-bold text-emerald-600">
+                ({activeUsersCount} Active)
+              </span>
+            </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block">
-              {allProfiles.filter((p) => p.role === 'farmer').length} Farmers •{' '}
-              {allProfiles.filter((p) => p.role === 'owner').length} Owners
+              {usersList.filter((p) => p.role === 'farmer').length} Farmers •{' '}
+              {usersList.filter((p) => p.role === 'owner').length} Owners
+              {suspendedUsersCount > 0 && ` • ${suspendedUsersCount} Suspended`}
             </span>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+          {/* Card 2: Tractors */}
+          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-[11px] font-bold uppercase tracking-wider">
                 {language === 'hi' ? 'सूचीबद्ध ट्रैक्टर' : 'Listed Tractors'}
               </span>
               <Tractor className="w-4 h-4 text-amber-600" />
             </div>
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 block mt-2">
-              {tractorsList.length}
-            </span>
-            <span className="text-[10px] text-emerald-600 font-bold mt-0.5 block">
-              {tractorsList.filter((t) => t.status === 'active').length} Verified & Active
-            </span>
+            <div className="flex items-baseline gap-2 mt-2">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900">
+                {tractorsList.length}
+              </span>
+              <span className="text-xs font-bold text-emerald-600">
+                ({activeTractorsCount} Active)
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-1">
+              {pendingTractorsCount > 0 ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black animate-pulse">
+                  <AlertTriangle className="w-3 h-3" />
+                  {pendingTractorsCount} Pending Approval
+                </span>
+              ) : (
+                <span className="text-[10px] text-emerald-600 font-bold block">
+                  All listings reviewed
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+          {/* Card 3: Rides */}
+          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-[11px] font-bold uppercase tracking-wider">
                 {language === 'hi' ? 'कुल राइड्स / बुकिंग्स' : 'Total Rides'}
@@ -295,11 +450,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
               {bookingsList.length}
             </span>
             <span className="text-[10px] text-slate-500 mt-0.5 block">
-              {activeRidesCount} Active • {completedRidesCount} Done • {cancelledRidesCount} Cancelled
+              <strong className="text-blue-700">{activeRidesCount} Active</strong> •{' '}
+              <strong className="text-emerald-700">{completedRidesCount} Done</strong> •{' '}
+              <strong className="text-red-700">{cancelledRidesCount} Cancelled</strong>
             </span>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+          {/* Card 4: GMV & Fees */}
+          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-[11px] font-bold uppercase tracking-wider">
                 {language === 'hi' ? 'कुल सकल मूल्य (GMV)' : 'Platform Gross GMV'}
@@ -310,55 +468,108 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
               {formatCurrency(totalGMV)}
             </span>
             <span className="text-[10px] text-slate-500 mt-0.5 block">
-              Platform Fee: {formatCurrency(totalPlatformFees)}
+              Platform Fee: <strong>{formatCurrency(totalPlatformFees)}</strong> (₹80/ride)
             </span>
           </div>
         </div>
 
         {/* Tab Navigation Controls */}
-        <div className="flex gap-2 p-1 bg-white rounded-2xl border border-slate-200 shadow-sm max-w-lg">
+        <div className="flex gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-xs max-w-lg">
           {[
             {
               id: 'listings',
               label: language === 'hi' ? 'ट्रैक्टर लिस्टिंग (Tractors)' : 'Tractor Listings',
+              count: tractorsList.length,
+              badge: pendingTractorsCount > 0 ? pendingTractorsCount : null,
             },
             {
               id: 'bookings',
               label: language === 'hi' ? 'सभी राइड्स (All Rides)' : 'All Rides & Bookings',
+              count: bookingsList.length,
             },
             {
               id: 'users',
               label: language === 'hi' ? 'उपयोगकर्ता (Users)' : 'Users Directory',
+              count: usersList.length,
             },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === tab.id
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.badge ? (
+                <span className="px-1.5 py-0.2 bg-amber-400 text-slate-950 rounded-full text-[10px] font-black">
+                  {tab.badge}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
 
-        {/* TAB 1: Tractor Listings Governance */}
+        {/* TAB 1: Tractor Listings Moderation */}
         {activeTab === 'listings' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <h2 className="text-base font-black text-slate-900">
-                {language === 'hi'
-                  ? 'ट्रैक्टर सत्यापन एवं लिस्टिंग प्रबंधन'
-                  : 'Tractor Listings Moderation'}
-              </h2>
-              <span className="text-xs text-slate-500 font-semibold">
-                {tractorsList.length} tractors listed on platform
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="text-base font-black text-slate-900">
+                  {language === 'hi'
+                    ? 'ट्रैक्टर लिस्टिंग सत्यापन एवं प्रबंधन'
+                    : 'Tractor Listings Moderation'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Approve new owner listings, suspend inactive tractors, or remove listings from catalog.
+                </p>
+              </div>
+
+              <span className="text-xs font-mono font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                {filteredTractors.length} of {tractorsList.length} Tractors
               </span>
             </div>
 
+            {/* Search & Filter Bar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={tractorSearch}
+                  onChange={(e) => setTractorSearch(e.target.value)}
+                  placeholder="Search by brand, model, owner, or village..."
+                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+                {tractorSearch && (
+                  <button
+                    onClick={() => setTractorSearch('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+                <select
+                  value={tractorStatusFilter}
+                  onChange={(e) => setTractorStatusFilter(e.target.value as any)}
+                  className="py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  <option value="all">All Statuses ({tractorsList.length})</option>
+                  <option value="pending_approval">Pending Approval ({pendingTractorsCount})</option>
+                  <option value="active">Active ({activeTractorsCount})</option>
+                  <option value="paused">Paused ({tractorsList.filter((t) => t.status === 'paused').length})</option>
+                  <option value="rejected">Rejected ({tractorsList.filter((t) => t.status === 'rejected').length})</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Tractors Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -372,9 +583,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {tractorsList.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/50">
-                      <td className="py-3 font-bold text-slate-900">
+                  {filteredTractors.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 font-bold text-slate-900">
                         <div className="flex items-center gap-2.5">
                           <img
                             src={t.images[0] || DEFAULT_TRACTOR_IMAGE}
@@ -382,57 +593,103 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
                             }}
-                            className="w-10 h-10 rounded-xl object-cover border border-slate-200"
+                            className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs"
                           />
                           <div>
-                            <div>
+                            <div className="text-slate-900 font-bold">
                               {t.brand} {t.model}
                             </div>
                             <span className="text-[11px] text-slate-500 font-normal">
-                              {t.horsepower} HP
+                              {t.horsepower} HP • Reg: {t.registration_number}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 text-slate-700 font-medium">
-                        <div>{t.owner_name}</div>
-                        <span className="text-[10px] text-slate-400">{t.owner_phone}</span>
+                      <td className="py-3.5 text-slate-700 font-medium">
+                        <div className="font-bold text-slate-900">{t.owner_name}</div>
+                        <span className="text-[10px] text-slate-400 font-mono">{t.owner_phone}</span>
                       </td>
-                      <td className="py-3 text-slate-600">
-                        {t.location_village}, {t.district}
+                      <td className="py-3.5 text-slate-600">
+                        <div>{t.location_village}</div>
+                        <span className="text-[10px] text-slate-400">{t.district}, {t.state}</span>
                       </td>
-                      <td className="py-3 font-bold text-emerald-800">
-                        {formatCurrency(t.hourly_rate)}/hr
-                      </td>
-                      <td className="py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            t.status === 'active'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {t.status}
+                      <td className="py-3.5 font-bold text-emerald-800">
+                        <div>{formatCurrency(t.hourly_rate)}/hr</div>
+                        <span className="text-[10px] text-slate-400 font-normal">
+                          {t.has_driver ? '+ Driver Option' : 'Self drive'}
                         </span>
                       </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex gap-1.5">
-                          {t.status !== 'active' && (
-                            <button
-                              onClick={() => handleToggleTractorStatus(t.id, 'active')}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px] cursor-pointer"
-                            >
-                              Approve
-                            </button>
+                      <td className="py-3.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
+                            t.status === 'active'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : t.status === 'pending_approval'
+                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                              : t.status === 'paused'
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {t.status === 'active' && <Check className="w-3 h-3" />}
+                          {t.status === 'pending_approval' && <Clock className="w-3 h-3 text-amber-600" />}
+                          {t.status === 'paused' && <AlertTriangle className="w-3 h-3" />}
+                          {t.status === 'rejected' && <X className="w-3 h-3" />}
+                          {t.status === 'pending_approval' ? 'Pending Approval' : t.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                          {/* If Pending: Approve & Reject buttons */}
+                          {t.status === 'pending_approval' && (
+                            <>
+                              <button
+                                onClick={() => handleUpdateTractorStatus(t.id, 'active')}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-[11px] flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                onClick={() => handleUpdateTractorStatus(t.id, 'rejected')}
+                                className="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-800 font-bold rounded-xl text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            </>
                           )}
+
+                          {/* If Active: Pause button */}
                           {t.status === 'active' && (
                             <button
-                              onClick={() => handleToggleTractorStatus(t.id, 'paused')}
-                              className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold rounded-lg text-[11px] cursor-pointer"
+                              onClick={() => handleUpdateTractorStatus(t.id, 'paused')}
+                              className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold rounded-xl text-[11px] cursor-pointer transition-colors"
+                              title="Temporarily suspend listing"
                             >
                               Pause
                             </button>
                           )}
+
+                          {/* If Paused or Rejected: Reactivate button */}
+                          {(t.status === 'paused' || t.status === 'rejected') && (
+                            <button
+                              onClick={() => handleUpdateTractorStatus(t.id, 'active')}
+                              className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold rounded-xl text-[11px] cursor-pointer transition-colors flex items-center gap-1"
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>Reactivate</span>
+                            </button>
+                          )}
+
+                          {/* Delete Listing Button */}
+                          <button
+                            onClick={() => setDeleteTractorModal(t)}
+                            className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-xl transition-colors cursor-pointer"
+                            title="Delete listing permanently"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -445,7 +702,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
 
         {/* TAB 2: Complete Ride Records & Bookings Governance */}
         {activeTab === 'bookings' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-6">
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-6">
             {/* Header & Subtitle */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100">
               <div>
@@ -464,13 +721,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
               </span>
             </div>
 
-            {/* Ride Status Metrics Row */}
+            {/* Ride Status Metrics Row (Interactive Filter Pills) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <button
                 onClick={() => setBookingStatusFilter('all')}
                 className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                   bookingStatusFilter === 'all'
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
                 }`}
               >
@@ -484,7 +741,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                 onClick={() => setBookingStatusFilter('confirmed')}
                 className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                   bookingStatusFilter === 'confirmed'
-                    ? 'bg-emerald-800 text-white border-emerald-800 shadow-sm'
+                    ? 'bg-emerald-800 text-white border-emerald-800 shadow-xs'
                     : 'bg-emerald-50 hover:bg-emerald-100/70 text-emerald-950 border-emerald-200'
                 }`}
               >
@@ -498,7 +755,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                 onClick={() => setBookingStatusFilter('completed')}
                 className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                   bookingStatusFilter === 'completed'
-                    ? 'bg-blue-800 text-white border-blue-800 shadow-sm'
+                    ? 'bg-blue-800 text-white border-blue-800 shadow-xs'
                     : 'bg-blue-50 hover:bg-blue-100/70 text-blue-950 border-blue-200'
                 }`}
               >
@@ -512,7 +769,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                 onClick={() => setBookingStatusFilter('cancelled')}
                 className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                   bookingStatusFilter === 'cancelled'
-                    ? 'bg-red-800 text-white border-red-800 shadow-sm'
+                    ? 'bg-red-800 text-white border-red-800 shadow-xs'
                     : 'bg-red-50 hover:bg-red-100/70 text-red-950 border-red-200'
                 }`}
               >
@@ -619,7 +876,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
                           <div className="space-y-1">
                             <StatusBadge status={b.status} />
                             {b.status === 'cancelled' && b.cancellation_reason && (
-                              <p className="text-[10px] text-red-700 font-medium max-w-xs truncate">
+                              <p className="text-[10px] text-red-700 font-medium max-w-xs truncate" title={b.cancellation_reason}>
                                 <strong>Reason:</strong> {b.cancellation_reason}
                               </p>
                             )}
@@ -653,50 +910,175 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
 
         {/* TAB 3: Registered Users Directory */}
         {activeTab === 'users' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-            <h2 className="text-base font-black text-slate-900">
-              {language === 'hi' ? 'पंजीकृत उपयोगकर्ता खाते' : 'Registered Users Directory'}
-            </h2>
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="text-base font-black text-slate-900">
+                  {language === 'hi' ? 'पंजीकृत उपयोगकर्ता खाते' : 'Users Directory & Moderation'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Search farmer and tractor owner accounts, inspect details, and toggle account active/suspended status.
+                </p>
+              </div>
 
+              <span className="text-xs font-mono font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                {filteredUsers.length} of {usersList.length} Accounts
+              </span>
+            </div>
+
+            {/* User Search & Filters Bar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search user by name, phone, or village..."
+                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+                {userSearch && (
+                  <button
+                    onClick={() => setUserSearch('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={userRoleFilter}
+                  onChange={(e) => setUserRoleFilter(e.target.value as any)}
+                  className="py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  <option value="all">All Roles</option>
+                  <option value="farmer">Farmers Only</option>
+                  <option value="owner">Owners Only</option>
+                </select>
+
+                <select
+                  value={userStatusFilter}
+                  onChange={(e) => setUserStatusFilter(e.target.value as any)}
+                  className="py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  <option value="all">All Account Statuses</option>
+                  <option value="active">Active Only</option>
+                  <option value="suspended">Suspended Only</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Users Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-400 uppercase tracking-wider text-[10px]">
-                    <th className="pb-3 font-bold">Name</th>
-                    <th className="pb-3 font-bold">Phone</th>
+                    <th className="pb-3 font-bold">User</th>
+                    <th className="pb-3 font-bold">Contact</th>
                     <th className="pb-3 font-bold">Role</th>
                     <th className="pb-3 font-bold">Location</th>
-                    <th className="pb-3 font-bold">Preferred Language</th>
-                    <th className="pb-3 font-bold text-right">Status</th>
+                    <th className="pb-3 font-bold">Account Status</th>
+                    <th className="pb-3 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {allProfiles.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50/50">
-                      <td className="py-3 font-bold text-slate-900">{p.full_name}</td>
-                      <td className="py-3 text-slate-600 font-mono">{p.phone}</td>
-                      <td className="py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            p.role === 'owner'
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-900'
-                          }`}
-                        >
-                          {p.role}
-                        </span>
-                      </td>
-                      <td className="py-3 text-slate-600">
-                        {p.village}, {p.district}
-                      </td>
-                      <td className="py-3 font-mono text-emerald-800 font-bold uppercase">
-                        {p.preferred_language}
-                      </td>
-                      <td className="py-3 text-right">
-                        <span className="text-emerald-700 font-bold">✓ Active</span>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredUsers.map((p) => {
+                    const isSuspended = p.is_active === false;
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3.5 font-bold text-slate-900">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={p.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'}
+                              alt={p.full_name}
+                              className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                            />
+                            <div>
+                              <div className="text-slate-900 font-bold flex items-center gap-1.5">
+                                <span>{p.full_name}</span>
+                                {p.is_verified && (
+                                  <span title="Verified User">
+                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                ID: {p.id}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3.5 text-slate-600 font-mono">
+                          <div>{p.phone}</div>
+                          <span className="text-[10px] text-slate-400 font-sans">{p.email}</span>
+                        </td>
+                        <td className="py-3.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              p.role === 'owner'
+                                ? 'bg-amber-100 text-amber-900'
+                                : p.role === 'admin'
+                                ? 'bg-blue-100 text-blue-900'
+                                : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            {p.role}
+                          </span>
+                        </td>
+                        <td className="py-3.5 text-slate-600">
+                          <div>{p.village}</div>
+                          <span className="text-[10px] text-slate-400">{p.district}, {p.state}</span>
+                        </td>
+                        <td className="py-3.5">
+                          {isSuspended ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-black uppercase">
+                              <XCircle className="w-3 h-3" />
+                              <span>Suspended</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Active</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              onClick={() => setInspectUserModal(p)}
+                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[11px] transition-colors cursor-pointer"
+                              title="Inspect profile"
+                            >
+                              Inspect
+                            </button>
+
+                            {isSuspended ? (
+                              <button
+                                onClick={() => handleReactivateUser(p)}
+                                className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-[11px] flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>Reactivate</span>
+                              </button>
+                            ) : (
+                              p.role !== 'admin' && (
+                                <button
+                                  onClick={() => setSuspendUserModal(p)}
+                                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold rounded-xl text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                                  title="Suspend account"
+                                >
+                                  <UserX className="w-3.5 h-3.5 text-amber-700" />
+                                  <span>Suspend</span>
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -704,7 +1086,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
         )}
       </div>
 
-      {/* RIDE DETAILS & CANCELLATION AUDIT MODAL */}
+      {/* MODAL 1: RIDE DETAILS & CANCELLATION AUDIT MODAL */}
       {selectedBooking && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 sm:p-8 space-y-6">
@@ -870,53 +1252,95 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
               </div>
             </div>
 
-            {/* Admin Override Actions */}
+            {/* Quick Progression & Admin Override Actions */}
             {['pending', 'confirmed', 'in_progress'].includes(selectedBooking.status) && (
               <div className="p-4 bg-amber-50/70 rounded-2xl border border-amber-200 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2 text-amber-900 font-bold text-xs">
                     <ShieldAlert className="w-4 h-4 text-amber-700" />
-                    <span>
-                      {language === 'hi'
-                        ? 'प्रशासक हस्तक्षेप / रद्दीकरण अधिकार'
-                        : 'Admin Emergency / Cancellation Authority'}
-                    </span>
+                    <span>Admin Ride Control & Resolution</span>
                   </div>
 
-                  {!showAdminCancelConfirm && (
-                    <button
-                      onClick={() => setShowAdminCancelConfirm(true)}
-                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
-                    >
-                      {language === 'hi' ? 'प्रशासक द्वारा रद्द करें' : 'Admin Cancel Ride'}
-                    </button>
-                  )}
+                  {/* Status Progression Controls */}
+                  <div className="flex items-center gap-1.5">
+                    {selectedBooking.status === 'pending' && (
+                      <button
+                        onClick={() => handleAdminAdvanceStatus('confirmed')}
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Confirm Ride
+                      </button>
+                    )}
+                    {selectedBooking.status === 'confirmed' && (
+                      <button
+                        onClick={() => handleAdminAdvanceStatus('in_progress')}
+                        className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Start Ride (In Progress)
+                      </button>
+                    )}
+                    {selectedBooking.status === 'in_progress' && (
+                      <button
+                        onClick={() => handleAdminAdvanceStatus('completed')}
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Complete Ride
+                      </button>
+                    )}
+
+                    {!showAdminCancelConfirm && (
+                      <button
+                        onClick={() => setShowAdminCancelConfirm(true)}
+                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Admin Cancel Ride
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {showAdminCancelConfirm && (
-                  <div className="space-y-2 pt-2 border-t border-amber-200">
-                    <label className="block text-xs font-bold text-slate-700">
-                      {language === 'hi'
-                        ? 'प्रशासकीय रद्दीकरण कारण दर्ज करें:'
-                        : 'Administrative Reason for Cancellation:'}
+                  <div className="space-y-3 pt-3 border-t border-amber-200">
+                    <label className="block text-xs font-bold text-slate-800">
+                      Reason for Cancellation (Required for Audit Trail):
                     </label>
+
+                    {/* Preset reason tags for quick faculty demo */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Dispute resolution / policy breach',
+                        'Tractor mechanical failure / breakdown',
+                        'Farmer requested cancellation due to weather',
+                        'Incorrect schedule / time conflict',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setAdminCancelReason(preset)}
+                          className="px-2.5 py-1 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-lg text-[10px] font-semibold cursor-pointer transition-colors"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+
                     <input
                       type="text"
                       value={adminCancelReason}
                       onChange={(e) => setAdminCancelReason(e.target.value)}
-                      placeholder={
-                        language === 'hi'
-                          ? 'उदा. विवाद समाधान, सुरक्षा नियम, या मशीन खराबी...'
-                          : 'e.g. Dispute resolution, owner machine breakdown, or policy issue...'
-                      }
+                      placeholder="e.g. Dispute resolution, owner tractor breakdown, or policy issue..."
                       className="w-full text-xs font-medium p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-red-600 focus:outline-none"
                     />
+
                     <div className="flex gap-2 justify-end">
                       <button
-                        onClick={() => setShowAdminCancelConfirm(false)}
-                        className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
+                        onClick={() => {
+                          setShowAdminCancelConfirm(false);
+                          setAdminCancelReason('');
+                        }}
+                        className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
                       >
-                        Cancel
+                        Dismiss
                       </button>
                       <button
                         onClick={handleAdminCancelBooking}
@@ -945,6 +1369,224 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isDemoMode = fal
           </div>
         </div>
       )}
+
+      {/* MODAL 2: DELETE TRACTOR CONFIRMATION MODAL */}
+      {deleteTractorModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-red-200">
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1">
+              <h3 className="text-base font-black text-slate-900">
+                Delete Tractor Listing?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Are you sure you want to delete{' '}
+                <strong className="text-slate-900">
+                  {deleteTractorModal.brand} {deleteTractorModal.model}
+                </strong>{' '}
+                (Reg: {deleteTractorModal.registration_number}) belonging to{' '}
+                {deleteTractorModal.owner_name}? It will be permanently removed from catalog.
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setDeleteTractorModal(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDeleteTractor}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                Delete Listing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: SUSPEND USER ACCOUNT MODAL */}
+      {suspendUserModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-amber-200">
+            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+              <UserX className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1">
+              <h3 className="text-base font-black text-slate-900">
+                Suspend User Account?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Are you sure you want to suspend{' '}
+                <strong className="text-slate-900">{suspendUserModal.full_name}</strong> ({suspendUserModal.role.toUpperCase()})?
+                The account will be flagged as suspended in the system.
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setSuspendUserModal(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmSuspendUser}
+                className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                Confirm Suspension
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: INSPECT USER PROFILE MODAL */}
+      {inspectUserModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold text-slate-400">Profile #{inspectUserModal.id}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                    inspectUserModal.is_active === false
+                      ? 'bg-red-100 text-red-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {inspectUserModal.is_active === false ? 'Suspended' : 'Active'}
+                </span>
+              </div>
+              <button
+                onClick={() => setInspectUserModal(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <img
+                src={inspectUserModal.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'}
+                alt={inspectUserModal.full_name}
+                className="w-14 h-14 rounded-full object-cover border-2 border-emerald-600"
+              />
+              <div>
+                <h4 className="text-base font-black text-slate-900">{inspectUserModal.full_name}</h4>
+                <p className="text-xs text-slate-500 font-mono">{inspectUserModal.phone}</p>
+                <span className="inline-block mt-0.5 px-2 py-0.5 bg-slate-100 text-slate-700 font-bold rounded-md text-[10px] uppercase">
+                  Role: {inspectUserModal.role}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Email</span>
+                <span className="font-mono text-slate-800">{inspectUserModal.email}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Language</span>
+                <span className="font-bold text-emerald-700 uppercase">{inspectUserModal.preferred_language}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Location</span>
+                <span className="text-slate-800">{inspectUserModal.village}, {inspectUserModal.district}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Postal Code</span>
+                <span className="font-mono text-slate-800">{inspectUserModal.postal_code || '132001'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Identity Verification</span>
+                <span className="font-bold text-emerald-700">
+                  {inspectUserModal.is_verified ? '✓ Verified (Aadhaar/Kisan Card)' : 'Unverified'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Member Since</span>
+                <span className="text-slate-600">{formatDate(inspectUserModal.created_at, language)}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2">
+              {inspectUserModal.role !== 'admin' && (
+                inspectUserModal.is_active === false ? (
+                  <button
+                    onClick={() => handleReactivateUser(inspectUserModal)}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+                  >
+                    Reactivate Account
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setSuspendUserModal(inspectUserModal);
+                      setInspectUserModal(null);
+                    }}
+                    className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                  >
+                    Suspend Account
+                  </button>
+                )
+              )}
+              <button
+                onClick={() => setInspectUserModal(null)}
+                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer ml-auto"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: RESET DEMO DATA CONFIRMATION MODAL */}
+      {showResetModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-amber-300">
+            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+              <RefreshCw className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-2">
+              <h3 className="text-base font-black text-slate-900">
+                Reset All Demo Data to Baseline?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                This will reset all modified tractors, rides, and user statuses back to the clean demonstration state.
+              </p>
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-left text-[11px] text-amber-900">
+                <strong>Presentation Note:</strong> Tractor #108 (New Holland 3630 TX) will return to <em>pending_approval</em> status so you can demonstrate the approval workflow again.
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setShowResetModal(false)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmResetDemo}
+                className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                Yes, Reset Demo Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+export default AdminDashboard;
