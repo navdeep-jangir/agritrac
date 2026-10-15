@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { TractorListing } from '@/types/database';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import { EquipmentBadge } from '@/components/tractor/EquipmentBadge';
 import {
   Tractor,
@@ -56,7 +57,7 @@ export const AddEditTractorPage: React.FC = () => {
   const [serviceRadiusKm, setServiceRadiusKm] = useState(25);
   const [selectedImplements, setSelectedImplements] = useState<string[]>(['Rotavator', 'Cultivator']);
   const [description, setDescription] = useState('शक्तिशाली और कम डीजल खाने वाला ट्रैक्टर। रोटावेटर और कल्टीवेटर के साथ तैयार।');
-  const [imageUrl, setImageUrl] = useState('https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=800&auto=format&fit=crop&q=80');
+  const [imageUrl, setImageUrl] = useState(DEFAULT_TRACTOR_IMAGE);
 
   useEffect(() => {
     if (isEditing && id) {

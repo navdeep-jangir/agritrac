@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
 import { formatCurrency } from '@/lib/utils';
 import { MapPin, User, Gauge, ArrowRight, Star } from 'lucide-react';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 
 interface TractorCardProps {
   tractor: TractorListing;
@@ -15,7 +16,7 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
   const { t } = useTranslation();
   const { language } = useLanguage();
 
-  const primaryImage = tractor.images[0] || 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=600&auto=format&fit=crop&q=80';
+  const primaryImage = tractor.images[0] || DEFAULT_TRACTOR_IMAGE;
   const estimatedTotal = tractor.hourly_rate * durationHours + (tractor.has_driver ? tractor.driver_hourly_rate * durationHours : 0);
 
   return (
@@ -26,6 +27,9 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
           <img
             src={primaryImage}
             alt={`${tractor.brand} ${tractor.model}`}
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+            }}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             loading="lazy"
           />

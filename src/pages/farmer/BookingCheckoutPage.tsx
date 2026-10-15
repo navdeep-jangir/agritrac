@@ -7,6 +7,7 @@ import { AgritracStore } from '@/lib/store';
 import { PriceBreakdown } from '@/components/booking/PriceBreakdown';
 import { EquipmentBadge } from '@/components/tractor/EquipmentBadge';
 import { calculateBookingPrice } from '@/lib/utils';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import { PaymentMethod } from '@/types/database';
 import {
   Calendar,
@@ -219,11 +220,13 @@ export const BookingCheckoutPage: React.FC = () => {
             <div className="w-20 h-20 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200/80 shadow-xs">
               <img
                 src={
-                  tractor.images[0] ||
-                  'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=300&auto=format&fit=crop&q=80'
+                  (tractor.images && tractor.images[0]) || DEFAULT_TRACTOR_IMAGE
                 }
                 alt={tractor.model}
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                }}
               />
             </div>
             <div>

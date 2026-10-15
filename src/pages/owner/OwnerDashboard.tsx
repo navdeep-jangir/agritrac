@@ -6,6 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
   Tractor,
   CalendarCheck,
@@ -225,9 +226,12 @@ export const OwnerDashboard: React.FC = () => {
                 <div>
                   <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 mb-3 relative">
                     <img
-                      src={tractor.images[0] || 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=400&auto=format&fit=crop&q=80'}
+                      src={(tractor.images && tractor.images[0]) || DEFAULT_TRACTOR_IMAGE}
                       alt={tractor.model}
                       className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                      }}
                     />
                     <span className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase">
                       {tractor.status}

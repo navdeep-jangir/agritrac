@@ -6,6 +6,7 @@ import { AgritracStore } from '@/lib/store';
 import { StarRating } from '@/components/common/StarRating';
 import { EquipmentBadge } from '@/components/tractor/EquipmentBadge';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
   Tractor,
   MapPin,
@@ -49,9 +50,7 @@ export const TractorDetailsPage: React.FC = () => {
   }
 
   const reviews = AgritracStore.getReviews(tractor.id);
-  const images = tractor.images.length > 0 ? tractor.images : [
-    'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=1000&auto=format&fit=crop&q=80'
-  ];
+  const images = tractor.images && tractor.images.length > 0 ? tractor.images : [DEFAULT_TRACTOR_IMAGE];
 
   return (
     <div className="min-h-screen bg-[#F7FAF5] py-6 sm:py-10 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16">
@@ -78,9 +77,12 @@ export const TractorDetailsPage: React.FC = () => {
             {/* Main Active Image */}
             <div className="aspect-16/10 rounded-3xl overflow-hidden bg-slate-900 shadow-lg border border-slate-200 relative">
               <img
-                src={images[activeImageIndex]}
+                src={images[activeImageIndex] || DEFAULT_TRACTOR_IMAGE}
                 alt={`${tractor.brand} ${tractor.model}`}
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                }}
               />
               <div className="absolute top-4 left-4 px-3 py-1 bg-emerald-800/90 text-white text-xs font-extrabold rounded-xl backdrop-blur-md border border-emerald-400/30">
                 {tractor.horsepower} {t('tractor.hp')}
@@ -99,7 +101,14 @@ export const TractorDetailsPage: React.FC = () => {
                       activeImageIndex === idx ? 'border-emerald-600 ring-2 ring-emerald-500/20' : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt="thumbnail" className="w-full h-full object-cover" />
+                    <img
+                      src={img}
+                      alt="thumbnail"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                      }}
+                    />
                   </button>
                 ))}
               </div>

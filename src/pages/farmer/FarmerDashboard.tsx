@@ -7,6 +7,7 @@ import { AgritracStore } from '@/lib/store';
 import { TractorCard } from '@/components/tractor/TractorCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatDate, formatCurrency } from '@/lib/utils';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
   Tractor,
   Search,
@@ -96,11 +97,14 @@ export const FarmerDashboard: React.FC = () => {
               <div className="flex items-center gap-3.5">
                 <img
                   src={
-                    latestActiveBooking.tractor?.images[0] ||
-                    'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=200&auto=format&fit=crop&q=80'
+                    (latestActiveBooking.tractor?.images && latestActiveBooking.tractor.images[0]) ||
+                    DEFAULT_TRACTOR_IMAGE
                   }
                   alt={latestActiveBooking.tractor?.model}
                   className="w-14 h-14 rounded-2xl object-cover shrink-0 border border-slate-200"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                  }}
                 />
                 <div>
                   <h3 className="font-black text-base text-slate-900 leading-tight">

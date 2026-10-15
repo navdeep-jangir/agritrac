@@ -19,6 +19,7 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 
 export const Home: React.FC = () => {
   const { t } = useTranslation();
@@ -244,8 +245,11 @@ export const Home: React.FC = () => {
           <div className="lg:col-span-5 relative">
             <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-900 aspect-4/3 group">
               <img
-                src="https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=1000&auto=format&fit=crop&q=80"
-                alt="AgriTrac Tractor on Field"
+                src="/images/tractors/hero-ploughing-tractor.jpg"
+                alt="AgriTrac Tractor Ploughing Field"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                }}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -362,8 +366,11 @@ export const Home: React.FC = () => {
               <div>
                 <div className="aspect-16/10 bg-slate-100 overflow-hidden relative">
                   <img
-                    src={tractor.images[0] || 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?w=600&auto=format&fit=crop&q=80'}
+                    src={tractor.images[0] || DEFAULT_TRACTOR_IMAGE}
                     alt={tractor.model}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = DEFAULT_TRACTOR_IMAGE;
+                    }}
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute top-3 left-3 px-2.5 py-1 bg-emerald-800/90 backdrop-blur-md text-white font-extrabold text-[11px] rounded-xl shadow">

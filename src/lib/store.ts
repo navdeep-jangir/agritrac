@@ -5,8 +5,8 @@ import { validateBookingRequest, canUserModifyBooking } from './validation';
 const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
   PROFILES: 'agritrac_profiles_v1',
-  TRACTORS: 'agritrac_tractors_v1',
-  BOOKINGS: 'agritrac_bookings_v1',
+  TRACTORS: 'agritrac_tractors_v3',
+  BOOKINGS: 'agritrac_bookings_v3',
   REVIEWS: 'agritrac_reviews_v1',
   NOTIFICATIONS: 'agritrac_notifications_v1',
   LANGUAGE: 'agritrac_lang_v1',
@@ -81,7 +81,35 @@ export const AgritracStore = {
 
   // --- Tractors ---
   getTractors(): TractorListing[] {
-    return getFromStorage<TractorListing[]>(STORAGE_KEYS.TRACTORS, INITIAL_TRACTORS);
+    const tractors = getFromStorage<TractorListing[]>(STORAGE_KEYS.TRACTORS, INITIAL_TRACTORS);
+    let needsResave = false;
+    const synced = tractors.map((t) => {
+      const match = INITIAL_TRACTORS.find((init) => init.id === t.id);
+      if (match && (!t.images || t.images.length === 0 || t.images[0].includes('unsplash.com'))) {
+        needsResave = true;
+        return {
+          ...t,
+          brand: match.brand,
+          model: match.model,
+          horsepower: match.horsepower,
+          images: [...match.images],
+        };
+      }
+      return t;
+    });
+
+    // If new tractor models were added to INITIAL_TRACTORS (e.g. tractor-107, tractor-108)
+    for (const initT of INITIAL_TRACTORS) {
+      if (!synced.some((s) => s.id === initT.id)) {
+        synced.push(initT);
+        needsResave = true;
+      }
+    }
+
+    if (needsResave) {
+      setToStorage(STORAGE_KEYS.TRACTORS, synced);
+    }
+    return synced;
   },
 
   getTractorById(id: string): TractorListing | undefined {
@@ -115,7 +143,20 @@ export const AgritracStore = {
 
   // --- Bookings ---
   getBookings(): Booking[] {
-    return getFromStorage<Booking[]>(STORAGE_KEYS.BOOKINGS, INITIAL_BOOKINGS);
+    const bookings = getFromStorage<Booking[]>(STORAGE_KEYS.BOOKINGS, INITIAL_BOOKINGS);
+    let needsResave = false;
+    const synced = bookings.map((b) => {
+      const liveTractor = this.getTractorById(b.tractor_id);
+      if (liveTractor && (!b.tractor?.images || b.tractor.images[0] !== liveTractor.images[0])) {
+        needsResave = true;
+        return { ...b, tractor: liveTractor };
+      }
+      return b;
+    });
+    if (needsResave) {
+      setToStorage(STORAGE_KEYS.BOOKINGS, synced);
+    }
+    return synced;
   },
 
   getBookingById(id: string): Booking | undefined {
