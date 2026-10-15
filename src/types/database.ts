@@ -15,7 +15,6 @@ export interface UserProfile {
   postal_code: string;
   avatar_url?: string;
   is_verified: boolean;
-  is_active?: boolean;
   created_at: string;
 }
 

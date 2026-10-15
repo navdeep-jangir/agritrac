@@ -155,12 +155,6 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* 16b. Clearly Labeled Demo Admin Dashboard (Faculty Evaluation Mode) */}
-                <Route
-                  path="/admin/demo"
-                  element={<AdminDashboard isDemoMode={true} />}
-                />
-
                 {/* 17. About Us */}
                 <Route path="/about" element={<AboutPage />} />
 

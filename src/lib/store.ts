@@ -4,8 +4,8 @@ import { validateBookingRequest, canUserModifyBooking } from './validation';
 
 const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
-  PROFILES: 'agritrac_profiles_v2',
-  TRACTORS: 'agritrac_tractors_v4',
+  PROFILES: 'agritrac_profiles_v1',
+  TRACTORS: 'agritrac_tractors_v3',
   BOOKINGS: 'agritrac_bookings_v4',
   REVIEWS: 'agritrac_reviews_v1',
   NOTIFICATIONS: 'agritrac_notifications_v1',
@@ -34,19 +34,10 @@ function setToStorage<T>(key: string, value: T): void {
 export const AgritracStore = {
   // --- Profiles & Auth ---
   getCurrentUser(): UserProfile {
-    const user = getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
-    // Prevent unauthorized privilege escalation via localStorage tampering
-    if (user.role === 'admin' && (user.id !== 'user-admin-1' || user.email !== 'admin@agritrac.in')) {
-      user.role = 'farmer';
-      setToStorage(STORAGE_KEYS.CURRENT_USER, user);
-    }
-    return user;
+    return getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
   },
 
   setCurrentUser(user: UserProfile): void {
-    if (user.role === 'admin' && (user.id !== 'user-admin-1' || user.email !== 'admin@agritrac.in')) {
-      user.role = 'farmer';
-    }
     setToStorage(STORAGE_KEYS.CURRENT_USER, user);
     // Also update in profiles list
     const profiles = this.getAllProfiles();
@@ -61,15 +52,6 @@ export const AgritracStore = {
 
   getAllProfiles(): UserProfile[] {
     return getFromStorage<UserProfile[]>(STORAGE_KEYS.PROFILES, INITIAL_PROFILES);
-  },
-
-  updateUserProfileById(userId: string, updatedFields: Partial<UserProfile>): UserProfile | null {
-    const profiles = this.getAllProfiles();
-    const idx = profiles.findIndex(p => p.id === userId);
-    if (idx === -1) return null;
-    profiles[idx] = { ...profiles[idx], ...updatedFields };
-    setToStorage(STORAGE_KEYS.PROFILES, profiles);
-    return profiles[idx];
   },
 
   updateUserProfile(updatedFields: Partial<UserProfile>): UserProfile {
@@ -138,16 +120,12 @@ export const AgritracStore = {
     return this.getTractors().filter(t => t.owner_id === ownerId);
   },
 
-  saveTractor(
-    tractor: TractorListing,
-    modifierUser?: UserProfile | null,
-    isAdminOverride = false
-  ): { success: boolean; tractor?: TractorListing; error?: string } {
+  saveTractor(tractor: TractorListing, modifierUser?: UserProfile | null): { success: boolean; tractor?: TractorListing; error?: string } {
     const tractors = this.getTractors();
     const index = tractors.findIndex(t => t.id === tractor.id);
     if (index >= 0) {
       const existing = tractors[index];
-      if (!isAdminOverride && modifierUser && modifierUser.role !== 'admin' && existing.owner_id !== modifierUser.id) {
+      if (modifierUser && modifierUser.role !== 'admin' && existing.owner_id !== modifierUser.id) {
         return { success: false, error: 'Unauthorized: You cannot modify a tractor you do not own.' };
       }
       tractors[index] = { ...tractor, updated_at: new Date().toISOString() };
@@ -159,7 +137,7 @@ export const AgritracStore = {
       });
     }
     setToStorage(STORAGE_KEYS.TRACTORS, tractors);
-    return { success: true, tractor: tractors[index >= 0 ? index : 0] };
+    return { success: true, tractor };
   },
 
   deleteTractor(id: string): void {
@@ -288,8 +266,7 @@ export const AgritracStore = {
     bookingId: string,
     newStatus: BookingStatus,
     reason?: string,
-    cancelledBy?: string,
-    isAdminOverride = false
+    cancelledBy?: string
   ): { success: boolean; booking?: Booking; error?: string } {
     const bookings = this.getBookings();
     const index = bookings.findIndex(b => b.id === bookingId);
@@ -298,14 +275,11 @@ export const AgritracStore = {
     const booking = bookings[index];
     const currentUser = this.getCurrentUser();
 
-    const tractor = this.getTractorById(booking.tractor_id);
-
     // Authorization check
-    if (!isAdminOverride) {
-      const authCheck = canUserModifyBooking(currentUser, booking, newStatus, tractor?.owner_id);
-      if (!authCheck.allowed) {
-        return { success: false, error: authCheck.reason };
-      }
+    const tractor = this.getTractorById(booking.tractor_id);
+    const authCheck = canUserModifyBooking(currentUser, booking, newStatus, tractor?.owner_id);
+    if (!authCheck.allowed) {
+      return { success: false, error: authCheck.reason };
     }
 
     bookings[index].status = newStatus;
