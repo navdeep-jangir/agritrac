@@ -5,7 +5,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { Booking } from '@/types/database';
+import { Booking, UserProfile } from '@/types/database';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import {
   ShieldAlert,
@@ -20,7 +20,8 @@ import {
   Clock,
   MapPin,
   Phone,
-  Eye
+  Eye,
+  AlertTriangle
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -33,7 +34,17 @@ export const AdminDashboard: React.FC = () => {
   // Dynamic store data with state for reactive updates
   const [tractorsList, setTractorsList] = useState(() => AgritracStore.getTractors());
   const [bookingsList, setBookingsList] = useState<Booking[]>(() => AgritracStore.getBookings());
-  const allProfiles = AgritracStore.getAllProfiles();
+  const [allProfiles, setAllProfiles] = useState<UserProfile[]>(() => AgritracStore.getAllProfiles());
+  const [selectedFarmerForAudit, setSelectedFarmerForAudit] = useState<UserProfile | null>(null);
+
+  const handleAdminReactivateFarmer = (farmerId: string) => {
+    const res = AgritracStore.reactivateFarmerAccount(farmerId);
+    if (res.success && res.user) {
+      const updated = AgritracStore.getAllProfiles();
+      setAllProfiles(updated);
+      setSelectedFarmerForAudit(res.user);
+    }
+  };
 
   // Search & filter states for Bookings
   const [bookingSearch, setBookingSearch] = useState('');
@@ -546,9 +557,18 @@ export const AdminDashboard: React.FC = () => {
         {/* TAB 3: Registered Users Directory */}
         {activeTab === 'users' && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-            <h2 className="text-base font-black text-slate-900">
-              {language === 'hi' ? 'पंजीकृत उपयोगकर्ता खाते' : 'Registered Users Directory'}
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 className="text-base font-black text-slate-900">
+                  {language === 'hi' ? 'पंजीकृत उपयोगकर्ता खाते व विश्वसनीयता ऑडिट' : 'Registered Users Directory & Reliability Audit'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {language === 'hi'
+                    ? 'किसानों के रद्दीकरण काउंटर, निलंबन स्थिति एवं ऑडिट इतिहास का निरीक्षण करें।'
+                    : 'Inspect farmer consecutive cancellation counts, suspension states, and cancellation history.'}
+                </p>
+              </div>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -558,8 +578,9 @@ export const AdminDashboard: React.FC = () => {
                     <th className="pb-3 font-bold">Phone</th>
                     <th className="pb-3 font-bold">Role</th>
                     <th className="pb-3 font-bold">Location</th>
-                    <th className="pb-3 font-bold">Preferred Language</th>
-                    <th className="pb-3 font-bold text-right">Status</th>
+                    <th className="pb-3 font-bold">Cancellations</th>
+                    <th className="pb-3 font-bold">Status</th>
+                    <th className="pb-3 font-bold text-right">Audit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -572,6 +593,8 @@ export const AdminDashboard: React.FC = () => {
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                             p.role === 'owner'
                               ? 'bg-amber-100 text-amber-900'
+                              : p.role === 'admin'
+                              ? 'bg-blue-100 text-blue-900'
                               : 'bg-emerald-100 text-emerald-900'
                           }`}
                         >
@@ -581,11 +604,47 @@ export const AdminDashboard: React.FC = () => {
                       <td className="py-3 text-slate-600">
                         {p.village}, {p.district}
                       </td>
-                      <td className="py-3 font-mono text-emerald-800 font-bold uppercase">
-                        {p.preferred_language}
+                      <td className="py-3 font-mono">
+                        {p.role === 'farmer' ? (
+                          <span
+                            className={`font-bold px-2 py-0.5 rounded-md ${
+                              (p.consecutive_cancellations || 0) >= 5
+                                ? 'bg-red-100 text-red-700 font-black'
+                                : (p.consecutive_cancellations || 0) > 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {p.consecutive_cancellations || 0} / 5
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3">
+                        {p.is_suspended ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-700 border border-red-200 flex items-center gap-1 w-fit">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                            Suspended
+                          </span>
+                        ) : (
+                          <span className="text-emerald-700 font-bold flex items-center gap-1">
+                            ✓ Active
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 text-right">
-                        <span className="text-emerald-700 font-bold">✓ Active</span>
+                        {p.role === 'farmer' ? (
+                          <button
+                            onClick={() => setSelectedFarmerForAudit(p)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-[#1F6B3B] text-slate-700 hover:text-white font-bold rounded-xl text-[11px] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{language === 'hi' ? 'ऑडिट / विवरण' : 'Audit / Inspect'}</span>
+                          </button>
+                        ) : (
+                          <span className="text-slate-400 font-mono text-[11px]">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -627,9 +686,16 @@ export const AdminDashboard: React.FC = () => {
             {/* Cancellation Notice if Cancelled */}
             {selectedBooking.status === 'cancelled' && (
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-950 space-y-1.5 text-xs">
-                <div className="flex items-center gap-2 font-bold text-red-900">
-                  <XCircle className="w-4 h-4 text-red-600" />
-                  <span>{language === 'hi' ? 'रद्दीकरण ऑडिट रिकॉर्ड' : 'Cancellation Audit Trail'}</span>
+                <div className="flex items-center justify-between font-bold text-red-900">
+                  <div className="flex items-center gap-2">
+                    <XCircle className="w-4 h-4 text-red-600" />
+                    <span>{language === 'hi' ? 'रद्दीकरण ऑडिट रिकॉर्ड' : 'Cancellation Audit Trail'}</span>
+                  </div>
+                  {selectedBooking.cancellation_fee !== undefined && (
+                    <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-800 font-mono font-bold">
+                      Fee: {formatCurrency(selectedBooking.cancellation_fee)}
+                    </span>
+                  )}
                 </div>
                 <p className="text-red-900">
                   <strong>{language === 'hi' ? 'कारण: ' : 'Reason: '}</strong>
@@ -657,6 +723,29 @@ export const AdminDashboard: React.FC = () => {
                   <Phone className="w-3.5 h-3.5 text-emerald-700" />
                   <span className="font-mono">{selectedBooking.farmer_phone}</span>
                 </p>
+                {(() => {
+                  const farmerProfile = allProfiles.find(p => p.id === selectedBooking.farmer_id);
+                  if (farmerProfile) {
+                    return (
+                      <div className="pt-1 flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] text-slate-500 font-bold">Reliability Counter:</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded ${
+                          (farmerProfile.consecutive_cancellations || 0) >= 5
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-slate-200 text-slate-800'
+                        }`}>
+                          {farmerProfile.consecutive_cancellations || 0} / 5 cancellations
+                        </span>
+                        {farmerProfile.is_suspended && (
+                          <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">
+                            (Suspended)
+                          </span>
+                        )}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
                 <p className="text-slate-600 flex items-start gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
                   <span>{selectedBooking.work_location}</span>
@@ -832,6 +921,180 @@ export const AdminDashboard: React.FC = () => {
                 className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 Close Record
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FARMER RELIABILITY AUDIT & DEMO REACTIVATION MODAL */}
+      {selectedFarmerForAudit && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 sm:p-8 space-y-6 border border-slate-200">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-slate-400">
+                    ID: {selectedFarmerForAudit.id}
+                  </span>
+                  {selectedFarmerForAudit.is_suspended ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-800 border border-red-200">
+                      ● Account Suspended
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      ✓ Account Active
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-black text-slate-900 mt-1">
+                  {language === 'hi' ? 'किसान विश्वसनीयता व रद्दीकरण ऑडिट' : 'Farmer Reliability & Suspension Audit'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setSelectedFarmerForAudit(null)}
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Profile & Counter Summary Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Farmer Details
+                </span>
+                <p className="font-extrabold text-slate-900 text-sm">{selectedFarmerForAudit.full_name}</p>
+                <p className="text-slate-600 font-mono text-[11px]">{selectedFarmerForAudit.phone}</p>
+                <p className="text-slate-500 text-[11px]">{selectedFarmerForAudit.village}, {selectedFarmerForAudit.district}</p>
+              </div>
+
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Consecutive Cancellations
+                </span>
+                <span className={`text-2xl font-black block mt-0.5 ${
+                  (selectedFarmerForAudit.consecutive_cancellations || 0) >= 5 ? 'text-red-600' : 'text-slate-900'
+                }`}>
+                  {selectedFarmerForAudit.consecutive_cancellations || 0} / 5
+                </span>
+                <span className="text-[10px] text-slate-500 block">
+                  {(selectedFarmerForAudit.consecutive_cancellations || 0) >= 5
+                    ? 'Limit reached (Suspension active)'
+                    : `${5 - (selectedFarmerForAudit.consecutive_cancellations || 0)} cancellations remaining before suspension`}
+                </span>
+              </div>
+
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Reliability Status
+                </span>
+                <span className={`text-sm font-black block mt-1 ${
+                  selectedFarmerForAudit.is_suspended ? 'text-red-700' : 'text-emerald-700'
+                }`}>
+                  {selectedFarmerForAudit.is_suspended ? 'Suspended (Policy Breach)' : 'Good Standing'}
+                </span>
+                {selectedFarmerForAudit.reactivated_at && (
+                  <span className="text-[10px] text-emerald-700 block">
+                    Reactivated: {formatDateTime(selectedFarmerForAudit.reactivated_at, language)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Suspension Notice & Admin Reactivation Control */}
+            {selectedFarmerForAudit.is_suspended && (
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 space-y-3 text-xs">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h5 className="font-bold text-red-950">
+                      Suspension Policy Triggered (5 Consecutive Cancellations)
+                    </h5>
+                    <p className="text-red-800 text-[11px] leading-relaxed">
+                      {selectedFarmerForAudit.suspension_reason ||
+                        'Your account has been suspended due to 5 consecutive ride cancellations.'}
+                    </p>
+                    {selectedFarmerForAudit.suspended_at && (
+                      <p className="text-red-700 text-[10px]">
+                        Suspended at: {formatDateTime(selectedFarmerForAudit.suspended_at, language)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-red-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-[11px] text-red-900 font-medium">
+                    Demo Reactivation Fee: <strong>₹299 (Simulated)</strong>
+                  </div>
+                  <button
+                    onClick={() => handleAdminReactivateFarmer(selectedFarmerForAudit.id)}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <span>Reactivate Demo Account (Reset Counter to 0)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Cancellation History Log Table */}
+            <div className="space-y-2">
+              <h4 className="font-extrabold text-xs text-slate-800 uppercase tracking-wider">
+                Farmer Cancellation Audit Log ({selectedFarmerForAudit.cancellation_history?.length || 0})
+              </h4>
+
+              {(!selectedFarmerForAudit.cancellation_history ||
+                selectedFarmerForAudit.cancellation_history.length === 0) ? (
+                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+                  No recorded qualifying cancellations for this farmer account.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 uppercase tracking-wider text-[10px]">
+                        <th className="py-2.5 px-3 font-bold">Booking ID</th>
+                        <th className="py-2.5 px-3 font-bold">Cancelled At</th>
+                        <th className="py-2.5 px-3 font-bold">Reason</th>
+                        <th className="py-2.5 px-3 font-bold">Fee Charged</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {selectedFarmerForAudit.cancellation_history.map((hist, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50/50">
+                          <td className="py-2.5 px-3 font-mono font-bold text-slate-800">
+                            #{hist.booking_id.slice(-6)}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {formatDateTime(hist.cancelled_at, language)}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 font-medium">
+                            {hist.reason || 'Farmer initiated cancellation'}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold">
+                            {hist.fee_applied && hist.fee_applied > 0 ? (
+                              <span className="text-red-700">₹{hist.fee_applied}</span>
+                            ) : (
+                              <span className="text-emerald-700">₹0 (Free)</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setSelectedFarmerForAudit(null)}
+                className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+              >
+                Close Audit Record
               </button>
             </div>
           </div>

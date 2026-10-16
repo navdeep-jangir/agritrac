@@ -12,7 +12,6 @@ import { PaymentMethod } from '@/types/database';
 import {
   Calendar,
   Clock,
-  User,
   MapPin,
   FileText,
   Banknote,
@@ -24,11 +23,10 @@ import {
   Tractor,
   Star,
   CheckCircle2,
-  Sparkles,
-  Phone,
   Navigation
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBanner';
 
 export const BookingCheckoutPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -145,6 +143,16 @@ export const BookingCheckoutPage: React.FC = () => {
     setErrorMessage(null);
     setIsSubmitting(true);
 
+    if (user?.is_suspended) {
+      setErrorMessage(
+        language === 'hi'
+          ? 'आपका खाता लगातार 5 रद्दीकरण के कारण निलंबित है। कृपया पहले खाता पुनः सक्रिय करें।'
+          : 'Your account has been suspended due to 5 consecutive ride cancellations. Please reactivate your account first.'
+      );
+      setIsSubmitting(false);
+      return;
+    }
+
     if (!workLocation.trim()) {
       setErrorMessage(
         language === 'hi' ? 'कृपया अपने खेत या गांव का पता दर्ज करें।' : 'Please enter your field or village location.'
@@ -222,6 +230,9 @@ export const BookingCheckoutPage: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {/* Account Suspension Banner if Farmer is Suspended */}
+        <FarmerSuspensionBanner onReactivated={() => setErrorMessage(null)} />
 
         {/* Selected Tractor Ride Card (Uber-style) */}
         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -607,14 +618,24 @@ export const BookingCheckoutPage: React.FC = () => {
           <div className="space-y-3">
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-4 sm:py-4.5 bg-[#1F6B3B] hover:bg-[#12452A] active:scale-[0.99] text-white font-black text-base sm:text-lg rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-3 disabled:opacity-50 cursor-pointer min-h-[52px]"
+              disabled={isSubmitting || user?.is_suspended}
+              className={`w-full py-4 sm:py-4.5 text-white font-black text-base sm:text-lg rounded-2xl shadow-lg transition-all flex items-center justify-center gap-3 min-h-[52px] ${
+                user?.is_suspended
+                  ? 'bg-slate-400 cursor-not-allowed opacity-80'
+                  : 'bg-[#1F6B3B] hover:bg-[#12452A] active:scale-[0.99] hover:shadow-xl cursor-pointer disabled:opacity-50'
+              }`}
             >
               {isSubmitting ? (
                 <div className="flex items-center gap-2">
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   <span>{language === 'hi' ? 'अनुरोध भेजा जा रहा है...' : 'Sending Request...'}</span>
                 </div>
+              ) : user?.is_suspended ? (
+                <span>
+                  {language === 'hi'
+                    ? 'खाता निलंबित — कृपया ऊपर पुनः सक्रिय करें'
+                    : 'Account Suspended — Please Reactivate Above'}
+                </span>
               ) : (
                 <>
                   <span>
@@ -646,11 +667,19 @@ export const BookingCheckoutPage: React.FC = () => {
 
           <button
             onClick={handleBookingSubmit}
-            disabled={isSubmitting}
-            className="flex-1 py-3 px-4 bg-[#1F6B3B] hover:bg-[#12452A] text-white font-black text-sm rounded-xl shadow-md flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+            disabled={isSubmitting || user?.is_suspended}
+            className={`flex-1 py-3 px-4 text-white font-black text-sm rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all ${
+              user?.is_suspended
+                ? 'bg-slate-400 cursor-not-allowed'
+                : 'bg-[#1F6B3B] hover:bg-[#12452A] active:scale-95'
+            }`}
           >
-            <span>{language === 'hi' ? 'बुकिंग पक्की करें' : 'Confirm Ride'}</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>
+              {user?.is_suspended
+                ? (language === 'hi' ? 'खाता निलंबित' : 'Suspended')
+                : (language === 'hi' ? 'बुकिंग पक्की करें' : 'Confirm Ride')}
+            </span>
+            {!user?.is_suspended && <ArrowRight className="w-4 h-4" />}
           </button>
         </div>
       </div>

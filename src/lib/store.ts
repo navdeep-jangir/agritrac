@@ -1,6 +1,6 @@
 import { TractorListing, UserProfile, Booking, Review, NotificationItem, BookingStatus, LanguageCode } from '@/types/database';
 import { INITIAL_PROFILES, INITIAL_TRACTORS, INITIAL_BOOKINGS, INITIAL_REVIEWS } from './mockData';
-import { validateBookingRequest, canUserModifyBooking } from './validation';
+import { validateBookingRequest, canUserModifyBooking, getCancellationEligibility, MAX_CONSECUTIVE_CANCELLATIONS } from './validation';
 
 const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
@@ -34,7 +34,21 @@ function setToStorage<T>(key: string, value: T): void {
 export const AgritracStore = {
   // --- Profiles & Auth ---
   getCurrentUser(): UserProfile {
-    return getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
+    const stored = getFromStorage<UserProfile>(STORAGE_KEYS.CURRENT_USER, INITIAL_PROFILES[0]);
+    const profiles = this.getAllProfiles();
+    const fresh = profiles.find(p => p.id === stored.id);
+    if (fresh) {
+      if (
+        fresh.consecutive_cancellations !== stored.consecutive_cancellations ||
+        fresh.is_suspended !== stored.is_suspended ||
+        fresh.cancellation_history?.length !== stored.cancellation_history?.length
+      ) {
+        setToStorage(STORAGE_KEYS.CURRENT_USER, fresh);
+        return fresh;
+      }
+      return fresh;
+    }
+    return stored;
   },
 
   setCurrentUser(user: UserProfile): void {
@@ -48,10 +62,38 @@ export const AgritracStore = {
       profiles.push(user);
     }
     setToStorage(STORAGE_KEYS.PROFILES, profiles);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('agritrac:user-updated', { detail: user }));
+    }
   },
 
   getAllProfiles(): UserProfile[] {
-    return getFromStorage<UserProfile[]>(STORAGE_KEYS.PROFILES, INITIAL_PROFILES);
+    const profiles = getFromStorage<UserProfile[]>(STORAGE_KEYS.PROFILES, INITIAL_PROFILES);
+    let needsUpdate = false;
+    const migrated = profiles.map(p => {
+      let updated = false;
+      const copy = { ...p };
+      if (copy.role === 'farmer') {
+        if (typeof copy.consecutive_cancellations !== 'number') {
+          copy.consecutive_cancellations = 0;
+          updated = true;
+        }
+        if (typeof copy.is_suspended !== 'boolean') {
+          copy.is_suspended = false;
+          updated = true;
+        }
+        if (!Array.isArray(copy.cancellation_history)) {
+          copy.cancellation_history = [];
+          updated = true;
+        }
+      }
+      if (updated) needsUpdate = true;
+      return copy;
+    });
+    if (needsUpdate) {
+      setToStorage(STORAGE_KEYS.PROFILES, migrated);
+    }
+    return migrated;
   },
 
   updateUserProfile(updatedFields: Partial<UserProfile>): UserProfile {
@@ -157,6 +199,15 @@ export const AgritracStore = {
       }
       return b;
     });
+
+    // Ensure all INITIAL_BOOKINGS (including confirmed test bookings) are present
+    for (const initB of INITIAL_BOOKINGS) {
+      if (!synced.some((s) => s.id === initB.id)) {
+        synced.push(initB);
+        needsResave = true;
+      }
+    }
+
     if (needsResave) {
       setToStorage(STORAGE_KEYS.BOOKINGS, synced);
     }
@@ -201,6 +252,16 @@ export const AgritracStore = {
   },
 
   createBooking(bookingData: Omit<Booking, 'id' | 'created_at' | 'updated_at'>): { success: boolean; booking?: Booking; error?: string } {
+    // 0. Check if farmer account is suspended
+    const profiles = this.getAllProfiles();
+    const farmer = profiles.find((p) => p.id === bookingData.farmer_id);
+    if (farmer?.is_suspended) {
+      return {
+        success: false,
+        error: 'Your account has been suspended due to 5 consecutive ride cancellations. Please reactivate your account with the simulated ₹299 fee to book tractors.'
+      };
+    }
+
     const tractor = this.getTractorById(bookingData.tractor_id);
     if (!tractor) {
       return { success: false, error: 'Requested tractor does not exist.' };
@@ -277,24 +338,105 @@ export const AgritracStore = {
 
     // Authorization check
     const tractor = this.getTractorById(booking.tractor_id);
-    const authCheck = canUserModifyBooking(currentUser, booking, newStatus, tractor?.owner_id);
+    const authCheck = canUserModifyBooking(currentUser, booking, newStatus, tractor?.owner_id, cancelledBy);
     if (!authCheck.allowed) {
       return { success: false, error: authCheck.reason };
     }
 
+    const previousStatus = booking.status;
     bookings[index].status = newStatus;
     bookings[index].updated_at = new Date().toISOString();
+
+    if (newStatus === 'confirmed' && !bookings[index].confirmed_at) {
+      bookings[index].confirmed_at = new Date().toISOString();
+    }
+
     if (reason) {
       bookings[index].rejection_reason = reason;
     }
+
     if (newStatus === 'cancelled') {
+      const eligibility = getCancellationEligibility(booking);
       bookings[index].cancelled_at = new Date().toISOString();
       bookings[index].cancellation_reason = reason || 'Cancelled by user';
-      bookings[index].cancelled_by = cancelledBy || currentUser.full_name || currentUser.role;
+      const actor = cancelledBy || currentUser.full_name || currentUser.role;
+      bookings[index].cancelled_by = actor;
+
+      // Determine if cancellation was initiated by the farmer
+      const isOwnerOrAdmin =
+        currentUser.role === 'owner' ||
+        currentUser.role === 'admin' ||
+        (cancelledBy && (cancelledBy.toLowerCase().includes('owner') || cancelledBy.toLowerCase().includes('admin')));
+
+      const isFarmerCancellation =
+        !isOwnerOrAdmin &&
+        (currentUser.role === 'farmer' ||
+          currentUser.id === booking.farmer_id ||
+          !cancelledBy ||
+          cancelledBy.toLowerCase().includes('farmer'));
+
+      if (isFarmerCancellation) {
+        bookings[index].cancellation_fee = eligibility.applicableFee;
+
+        // Qualifying cancellation only counts if the booking was confirmed!
+        if (previousStatus === 'confirmed') {
+          const profiles = this.getAllProfiles();
+          const fIndex = profiles.findIndex((p) => p.id === booking.farmer_id);
+          if (fIndex >= 0) {
+            const currentCancellations = profiles[fIndex].consecutive_cancellations || 0;
+            const newCount = currentCancellations + 1;
+            profiles[fIndex].consecutive_cancellations = newCount;
+
+            profiles[fIndex].cancellation_history = profiles[fIndex].cancellation_history || [];
+            profiles[fIndex].cancellation_history.unshift({
+              booking_id: booking.id,
+              cancelled_at: bookings[index].cancelled_at,
+              reason: reason || 'Cancelled by farmer',
+              fee_applied: eligibility.applicableFee,
+              scheduled_start: eligibility.scheduledStart.toISOString(),
+              cancelled_by: 'farmer',
+            });
+
+            if (newCount >= MAX_CONSECUTIVE_CANCELLATIONS) {
+              profiles[fIndex].is_suspended = true;
+              profiles[fIndex].suspension_reason =
+                'Your account has been suspended due to 5 consecutive ride cancellations.';
+              profiles[fIndex].suspended_at = new Date().toISOString();
+            }
+
+            setToStorage(STORAGE_KEYS.PROFILES, profiles);
+
+            if (currentUser.id === booking.farmer_id) {
+              this.setCurrentUser({
+                ...profiles[fIndex],
+              });
+            }
+          }
+        }
+      } else {
+        // Owner or admin cancellation: never charge or penalize farmer
+        bookings[index].cancellation_fee = 0;
+      }
     }
+
     // Only mark paid upon verified completion
-    if (newStatus === 'completed' && bookings[index].payment_method === 'cash') {
-      bookings[index].payment_status = 'paid';
+    if (newStatus === 'completed') {
+      if (bookings[index].payment_method === 'cash') {
+        bookings[index].payment_status = 'paid';
+      }
+
+      // Successful ride completion resets the farmer's consecutive cancellations counter to zero immediately
+      const profiles = this.getAllProfiles();
+      const fIndex = profiles.findIndex((p) => p.id === booking.farmer_id);
+      if (fIndex >= 0) {
+        profiles[fIndex].consecutive_cancellations = 0;
+        setToStorage(STORAGE_KEYS.PROFILES, profiles);
+        if (currentUser.id === booking.farmer_id) {
+          this.setCurrentUser({
+            ...profiles[fIndex],
+          });
+        }
+      }
     }
 
     setToStorage(STORAGE_KEYS.BOOKINGS, bookings);
@@ -321,6 +463,31 @@ export const AgritracStore = {
     });
 
     return { success: true, booking: bookings[index] };
+  },
+
+  reactivateFarmerAccount(farmerId: string): { success: boolean; user?: UserProfile; error?: string } {
+    const profiles = this.getAllProfiles();
+    const idx = profiles.findIndex((p) => p.id === farmerId);
+    if (idx === -1) {
+      return { success: false, error: 'Farmer account not found.' };
+    }
+
+    profiles[idx].is_suspended = false;
+    profiles[idx].consecutive_cancellations = 0;
+    profiles[idx].suspension_reason = undefined;
+    profiles[idx].suspended_at = undefined;
+    profiles[idx].reactivated_at = new Date().toISOString();
+
+    setToStorage(STORAGE_KEYS.PROFILES, profiles);
+
+    const currentUser = this.getCurrentUser();
+    if (currentUser.id === farmerId) {
+      this.setCurrentUser({
+        ...profiles[idx],
+      });
+    }
+
+    return { success: true, user: profiles[idx] };
   },
 
   // --- Reviews ---

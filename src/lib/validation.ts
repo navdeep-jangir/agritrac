@@ -78,14 +78,22 @@ export function validateBookingRequest(
   return { isValid: true, recalculatedTotal: officialPricing.total };
 }
 
+export const LATE_CANCELLATION_FEE = 100;
+export const REACTIVATION_FEE = 299;
+export const MAX_CONSECUTIVE_CANCELLATIONS = 5;
+
 export interface CancellationEligibility {
   isEligibleForFreeCancel: boolean;
-  isWithin2Hours: boolean;
+  isLateCancellation: boolean;
   canFarmerCancel: boolean;
+  applicableFee: number;
   deadlineDate: Date;
   deadlineDisplay: string;
+  deadlineType: 'standard_12h' | 'grace_20m';
   scheduledStart: Date;
   scheduledDisplay: string;
+  confirmationTime: Date;
+  confirmationDisplay: string;
   remainingMinutes: number;
   hoursRemaining: number;
   remainingTextHi: string;
@@ -96,40 +104,69 @@ export interface CancellationEligibility {
 }
 
 /**
- * Calculates cancellation eligibility based on the 2-hour policy.
- * Free cancellation is available until 2 hours before scheduled start time.
- * Within 2 hours, cancellation is restricted.
+ * Calculates booking cancellation eligibility based on the AgriTrac Reliability Policy:
+ * 1. Scheduled > 12h away from confirmation: Free cancellation until 12h before scheduled start.
+ * 2. Confirmed within 12h of scheduled start: 20-minute grace period from booking confirmation.
+ * 3. After deadline: Farmer can still cancel prior to start by confirming applicable ₹100 fee.
+ * 4. Invalid transitions: No cancellation after start time, in-progress, completed, or already cancelled.
  */
 export function getCancellationEligibility(booking: Booking, now: Date = new Date()): CancellationEligibility {
   const [year, month, day] = booking.work_date.split('-').map(Number);
   const [hour, min] = (booking.start_time || '08:00').split(':').map(Number);
   const scheduledStart = new Date(year, month - 1, day, hour, min, 0, 0);
 
-  // 2 hours before scheduled start
-  const deadline = new Date(scheduledStart.getTime() - 2 * 60 * 60 * 1000);
-  const diffMs = deadline.getTime() - now.getTime();
-  const remainingMinutes = Math.floor(diffMs / (60 * 1000));
+  const confirmationTime = booking.confirmed_at
+    ? new Date(booking.confirmed_at)
+    : new Date(booking.created_at);
 
-  const scheduledDisplay = `${scheduledStart.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${scheduledStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  const deadlineDisplay = `${deadline.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${deadline.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const formatIST = (d: Date) =>
+    `${d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })}`;
 
-  const policyNoteHi = 'नियम: काम शुरू होने से 2 घंटे पहले तक निःशुल्क रद्दीकरण उपलब्ध है। 2 घंटे के भीतर रद्दीकरण प्रतिबंधित है।';
-  const policyNoteEn = 'Policy: Free cancellation is available up to 2 hours before the scheduled time. Within 2 hours, cancellation is restricted.';
+  const scheduledDisplay = formatIST(scheduledStart);
+  const confirmationDisplay = formatIST(confirmationTime);
 
+  // Determine deadline rule
+  const leadTimeMs = scheduledStart.getTime() - confirmationTime.getTime();
+  const isMoreThan12HoursAway = leadTimeMs > 12 * 60 * 60 * 1000;
+
+  let deadline: Date;
+  let deadlineType: 'standard_12h' | 'grace_20m';
+  let policyNoteHi: string;
+  let policyNoteEn: string;
+
+  if (isMoreThan12HoursAway) {
+    deadline = new Date(scheduledStart.getTime() - 12 * 60 * 60 * 1000);
+    deadlineType = 'standard_12h';
+    policyNoteHi = 'नियम: तय समय से 12 घंटे पहले तक निःशुल्क रद्दीकरण मान्य है। इसके बाद ₹100 शुल्क लागू होता है।';
+    policyNoteEn = 'Policy: Free cancellation is allowed up to 12 hours before scheduled start. After that, a ₹100 fee applies.';
+  } else {
+    deadline = new Date(confirmationTime.getTime() + 20 * 60 * 1000);
+    deadlineType = 'grace_20m';
+    policyNoteHi = 'नियम: 12 घंटे के भीतर की बुकिंग के लिए पुष्टि के 20 मिनट के भीतर निःशुल्क रद्दीकरण उपलब्ध है। इसके बाद ₹100 शुल्क लागू होता है।';
+    policyNoteEn = 'Policy: For bookings confirmed within 12 hours of start, a 20-minute grace period applies. After that, a ₹100 fee applies.';
+  }
+
+  const deadlineDisplay = formatIST(deadline);
+
+  // Check invalid state transitions
   if (booking.status === 'in_progress') {
     return {
       isEligibleForFreeCancel: false,
-      isWithin2Hours: false,
+      isLateCancellation: false,
       canFarmerCancel: false,
+      applicableFee: 0,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
+      confirmationTime,
+      confirmationDisplay,
       remainingMinutes: 0,
       hoursRemaining: 0,
       remainingTextHi: 'खेत पर काम चालू है',
       remainingTextEn: 'Work is currently in progress',
-      reason: 'खेत पर काम चालू हो चुका है। सामान्य रद्दीकरण संभव नहीं है।',
+      reason: 'खेत पर काम चालू हो चुका है। रद्दीकरण संभव नहीं है।',
       policyNoteHi,
       policyNoteEn,
     };
@@ -138,17 +175,21 @@ export function getCancellationEligibility(booking: Booking, now: Date = new Dat
   if (booking.status === 'completed') {
     return {
       isEligibleForFreeCancel: false,
-      isWithin2Hours: false,
+      isLateCancellation: false,
       canFarmerCancel: false,
+      applicableFee: 0,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
+      confirmationTime,
+      confirmationDisplay,
       remainingMinutes: 0,
       hoursRemaining: 0,
       remainingTextHi: 'काम पूरा हो चुका है',
       remainingTextEn: 'Ride completed',
-      reason: 'काम सफलतापूर्वक संपन्न हो चुका है।',
+      reason: 'काम सफलतापूर्वक पूरा हो चुका है। रद्दीकरण संभव नहीं है।',
       policyNoteHi,
       policyNoteEn,
     };
@@ -157,12 +198,16 @@ export function getCancellationEligibility(booking: Booking, now: Date = new Dat
   if (booking.status === 'cancelled') {
     return {
       isEligibleForFreeCancel: false,
-      isWithin2Hours: false,
+      isLateCancellation: false,
       canFarmerCancel: false,
+      applicableFee: 0,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
+      confirmationTime,
+      confirmationDisplay,
       remainingMinutes: 0,
       hoursRemaining: 0,
       remainingTextHi: 'बुकिंग पहले ही रद्द हो चुकी है',
@@ -176,12 +221,16 @@ export function getCancellationEligibility(booking: Booking, now: Date = new Dat
   if (booking.status === 'rejected') {
     return {
       isEligibleForFreeCancel: false,
-      isWithin2Hours: false,
+      isLateCancellation: false,
       canFarmerCancel: false,
+      applicableFee: 0,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
+      confirmationTime,
+      confirmationDisplay,
       remainingMinutes: 0,
       hoursRemaining: 0,
       remainingTextHi: 'बुकिंग अस्वीकृत',
@@ -192,68 +241,88 @@ export function getCancellationEligibility(booking: Booking, now: Date = new Dat
     };
   }
 
+  // Check if scheduled start has passed
   if (now >= scheduledStart) {
     return {
       isEligibleForFreeCancel: false,
-      isWithin2Hours: true,
+      isLateCancellation: true,
       canFarmerCancel: false,
+      applicableFee: LATE_CANCELLATION_FEE,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
+      confirmationTime,
+      confirmationDisplay,
       remainingMinutes: 0,
       hoursRemaining: 0,
       remainingTextHi: 'तय समय समाप्त हो चुका है',
       remainingTextEn: 'Scheduled start time has passed',
-      reason: 'तय समय निकल चुका है। रद्दीकरण केवल तय समय से 2 घंटे पहले तक ही मान्य था।',
+      reason: 'तय समय निकल चुका है। शुरू होने के बाद रद्दीकरण प्रतिबंधित है।',
       policyNoteHi,
       policyNoteEn,
     };
   }
 
-  if (now > deadline) {
-    // Within 2 hours before scheduled start!
-    const minsToStart = Math.max(0, Math.floor((scheduledStart.getTime() - now.getTime()) / (60 * 1000)));
+  // Free cancellation window is active
+  if (now <= deadline) {
+    const diffMs = deadline.getTime() - now.getTime();
+    const remainingMinutes = Math.max(0, Math.floor(diffMs / (60 * 1000)));
+    const remainingHours = Math.floor(remainingMinutes / 60);
+    const remainingMins = remainingMinutes % 60;
+    const remainingTextHi = remainingHours > 0
+      ? `${remainingHours} घंटे ${remainingMins} मिनट शेष`
+      : `${remainingMins} मिनट शेष`;
+    const remainingTextEn = remainingHours > 0
+      ? `${remainingHours}h ${remainingMins}m remaining`
+      : `${remainingMins}m remaining`;
+
     return {
-      isEligibleForFreeCancel: false,
-      isWithin2Hours: true,
-      canFarmerCancel: false,
+      isEligibleForFreeCancel: true,
+      isLateCancellation: false,
+      canFarmerCancel: true,
+      applicableFee: 0,
       deadlineDate: deadline,
       deadlineDisplay,
+      deadlineType,
       scheduledStart,
       scheduledDisplay,
-      remainingMinutes: 0,
-      hoursRemaining: 0,
-      remainingTextHi: `शुरू होने में ${minsToStart} मिनट शेष (2 घंटे की समय सीमा समाप्त)`,
-      remainingTextEn: `${minsToStart}m until start (2-hour free cancellation window closed)`,
-      reason: 'काम शुरू होने के 2 घंटे के भीतर सामान्य रद्दीकरण प्रतिबंधित है। आपात स्थिति के लिए कृपया सीधे ट्रैक्टर मालिक या हेल्पलाइन 1800-889-AGRI पर संपर्क करें।',
+      confirmationTime,
+      confirmationDisplay,
+      remainingMinutes,
+      hoursRemaining: remainingHours,
+      remainingTextHi,
+      remainingTextEn,
       policyNoteHi,
       policyNoteEn,
     };
   }
 
-  // Free cancellation available!
-  const remainingHours = Math.floor(remainingMinutes / 60);
-  const remainingMins = remainingMinutes % 60;
-  const remainingTextHi = remainingHours > 0
-    ? `${remainingHours} घंटे ${remainingMins} मिनट शेष`
-    : `${remainingMins} मिनट शेष`;
-  const remainingTextEn = remainingHours > 0
-    ? `${remainingHours}h ${remainingMins}m remaining`
-    : `${remainingMins}m remaining`;
+  // Free cancellation deadline passed, but before scheduled start -> late cancellation allowed with fee
+  const minsToStart = Math.max(0, Math.floor((scheduledStart.getTime() - now.getTime()) / (60 * 1000)));
+  const hrsToStart = Math.floor(minsToStart / 60);
+  const remainingMins = minsToStart % 60;
+  const timeToStartTextHi = hrsToStart > 0 ? `${hrsToStart} घंटे ${remainingMins} मिनट` : `${remainingMins} मिनट`;
+  const timeToStartTextEn = hrsToStart > 0 ? `${hrsToStart}h ${remainingMins}m` : `${remainingMins}m`;
 
   return {
-    isEligibleForFreeCancel: true,
-    isWithin2Hours: false,
+    isEligibleForFreeCancel: false,
+    isLateCancellation: true,
     canFarmerCancel: true,
+    applicableFee: LATE_CANCELLATION_FEE,
     deadlineDate: deadline,
     deadlineDisplay,
+    deadlineType,
     scheduledStart,
     scheduledDisplay,
-    remainingMinutes,
-    hoursRemaining: remainingHours,
-    remainingTextHi,
-    remainingTextEn,
+    confirmationTime,
+    confirmationDisplay,
+    remainingMinutes: 0,
+    hoursRemaining: 0,
+    remainingTextHi: `शुरू होने में ${timeToStartTextHi} शेष (निःशुल्क समय सीमा समाप्त)`,
+    remainingTextEn: `${timeToStartTextEn} until start (Free cancellation window closed)`,
+    reason: `निःशुल्क रद्दीकरण समय सीमा (${deadlineDisplay}) समाप्त हो चुकी है। अब रद्द करने पर ₹${LATE_CANCELLATION_FEE} रद्दीकरण शुल्क लगेगा।`,
     policyNoteHi,
     policyNoteEn,
   };
@@ -266,7 +335,8 @@ export function canUserModifyBooking(
   currentUser: UserProfile | null,
   booking: Booking,
   newStatus: BookingStatus,
-  fallbackOwnerId?: string
+  fallbackOwnerId?: string,
+  actor?: string
 ): { allowed: boolean; reason?: string } {
   if (!currentUser) {
     return { allowed: false, reason: 'Authentication required.' };
@@ -277,8 +347,19 @@ export function canUserModifyBooking(
     return { allowed: true };
   }
 
-  // Farmer who booked can cancel pending or confirmed requests subject to the 2-hour window
-  if (currentUser.id === booking.farmer_id) {
+  // Demo simulation override: If actor is owner, allow owner lifecycle transitions (confirmed, in_progress, completed, cancelled)
+  if (actor === 'owner' || (actor && actor.toLowerCase().includes('owner'))) {
+    if (['confirmed', 'rejected', 'in_progress', 'completed', 'cancelled'].includes(newStatus)) {
+      return { allowed: true };
+    }
+  }
+
+  // Farmer who booked can cancel pending or confirmed requests subject to the policy window
+  if (
+    currentUser.id === booking.farmer_id ||
+    actor === 'farmer' ||
+    (actor && actor.toLowerCase().includes('farmer'))
+  ) {
     if (newStatus === 'cancelled') {
       const eligibility = getCancellationEligibility(booking);
       if (!eligibility.canFarmerCancel) {
@@ -286,7 +367,9 @@ export function canUserModifyBooking(
       }
       return { allowed: true };
     }
-    return { allowed: false, reason: 'Farmers can only cancel eligible booking requests.' };
+    if (currentUser.id === booking.farmer_id && !actor?.toLowerCase().includes('owner')) {
+      return { allowed: false, reason: 'Farmers can only cancel eligible booking requests.' };
+    }
   }
 
   // Tractor owner can accept, reject, start, complete, or exceptionally cancel ONLY their own tractor's bookings

@@ -8,6 +8,7 @@ import { TractorCard } from '@/components/tractor/TractorCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
+import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBanner';
 import {
   Tractor,
   Search,
@@ -82,6 +83,67 @@ export const FarmerDashboard: React.FC = () => {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 -mt-7 space-y-6">
+        {/* Account Suspension Banner if Farmer is Suspended */}
+        <FarmerSuspensionBanner onReactivated={() => window.location.reload()} />
+
+        {/* Account Reliability Card */}
+        <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                {language === 'hi' ? 'राइड विश्वसनीयता ट्रैकर:' : 'Ride Reliability Counter:'}
+              </span>
+              <span
+                className={`text-xs font-black px-2.5 py-0.5 rounded-full font-mono ${
+                  (user?.consecutive_cancellations || 0) === 0
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : (user?.consecutive_cancellations || 0) < 4
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {user?.consecutive_cancellations || 0} / 5
+              </span>
+              {user?.is_suspended ? (
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white animate-pulse">
+                  {language === 'hi' ? 'निलंबित (Suspended)' : 'Suspended'}
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                  {language === 'hi' ? 'सक्रिय खाता (Active)' : 'Active'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-600">
+              {language === 'hi'
+                ? 'नियम: लगातार 5 राइड्स रद्द करने पर खाता निलंबित हो जाएगा। 1 राइड पूरी करने पर काउंटर 0 पर रीसेट हो जाता है।'
+                : 'Policy: Reaching 5 consecutive cancellations suspends account. 1 completed ride resets counter to 0.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 self-start sm:self-auto">
+            {[1, 2, 3, 4, 5].map((slot) => {
+              const count = user?.consecutive_cancellations || 0;
+              const isFilled = count >= slot;
+              return (
+                <div
+                  key={slot}
+                  className={`w-7 h-3 rounded-full transition-all ${
+                    isFilled
+                      ? count >= 5
+                        ? 'bg-red-600'
+                        : count >= 3
+                        ? 'bg-amber-500'
+                        : 'bg-amber-400'
+                      : 'bg-slate-200'
+                  }`}
+                  title={`Cancellation ${slot}/5`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
         {/* Active Ride Banner (Uber-style) */}
         {latestActiveBooking ? (
           <div className="bg-white rounded-3xl p-5 sm:p-6 border-2 border-emerald-500 shadow-lg space-y-4 animate-in slide-in-from-top-2">

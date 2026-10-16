@@ -16,6 +16,21 @@ export interface UserProfile {
   avatar_url?: string;
   is_verified: boolean;
   created_at: string;
+  consecutive_cancellations?: number;
+  is_suspended?: boolean;
+  suspension_reason?: string;
+  suspended_at?: string;
+  reactivated_at?: string;
+  cancellation_history?: UserCancellationHistoryItem[];
+}
+
+export interface UserCancellationHistoryItem {
+  booking_id: string;
+  cancelled_at: string;
+  reason?: string;
+  fee_applied?: number;
+  scheduled_start?: string;
+  cancelled_by?: string;
 }
 
 export type TractorStatus = 'pending_approval' | 'active' | 'paused' | 'rejected';
@@ -77,6 +92,8 @@ export interface Booking {
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   status: BookingStatus;
+  confirmed_at?: string;
+  cancellation_fee?: number;
   rejection_reason?: string;
   cancellation_reason?: string;
   cancelled_at?: string;

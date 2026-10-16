@@ -12,6 +12,7 @@ interface AuthContextType {
   logout: () => void;
   switchRole: (role: UserRole) => void;
   updateProfile: (data: Partial<UserProfile>) => void;
+  refreshUser: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -20,10 +21,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(() => AgritracStore.getCurrentUser());
   const { setLanguage, setShowOnboardingModal } = useLanguage();
 
+  const refreshUser = () => {
+    const freshUser = AgritracStore.getCurrentUser();
+    setUser(freshUser);
+  };
+
   useEffect(() => {
     if (user?.preferred_language) {
       setLanguage(user.preferred_language);
     }
+  }, []);
+
+  useEffect(() => {
+    const handleSync = (e?: Event) => {
+      const freshUser = (e as CustomEvent)?.detail || AgritracStore.getCurrentUser();
+      setUser(freshUser);
+    };
+
+    window.addEventListener('agritrac:user-updated', handleSync);
+    window.addEventListener('storage', handleSync);
+
+    return () => {
+      window.removeEventListener('agritrac:user-updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
   }, []);
 
   const login = (role: UserRole, identifier: string, isFirstTime = false) => {
@@ -108,6 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         switchRole,
         updateProfile,
+        refreshUser,
       }}
     >
       {children}

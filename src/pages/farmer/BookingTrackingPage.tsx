@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
@@ -15,28 +15,21 @@ import {
   MapPin,
   Phone,
   CheckCircle2,
-  Share2,
-  Sparkles,
   ChevronLeft,
   Star,
-  FileCheck2,
-  PlayCircle,
   MessageSquare,
   AlertTriangle,
   XCircle,
-  ArrowRight,
   ShieldCheck,
-  AlertCircle,
-  Info
 } from 'lucide-react';
-import { getCancellationEligibility } from '@/lib/validation';
+import { getCancellationEligibility, LATE_CANCELLATION_FEE } from '@/lib/validation';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
+import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBanner';
 
 export const BookingTrackingPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const justBooked = searchParams.get('justBooked') === 'true';
-  const navigate = useNavigate();
 
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -75,7 +68,8 @@ export const BookingTrackingPage: React.FC = () => {
 
   // Status transitions for demo exploration & testing
   const handleSimulateStatus = (nextStatus: 'confirmed' | 'in_progress' | 'completed' | 'cancelled') => {
-    const res = AgritracStore.updateBookingStatus(booking.id, nextStatus);
+    const actor = nextStatus === 'cancelled' ? 'farmer' : 'owner';
+    const res = AgritracStore.updateBookingStatus(booking.id, nextStatus, undefined, actor);
     if (res.success && res.booking) {
       setBooking({ ...res.booking });
     } else if (res.error) {
@@ -89,7 +83,7 @@ export const BookingTrackingPage: React.FC = () => {
       booking.id,
       'cancelled',
       cancelReason || (language === 'hi' ? 'किसान द्वारा रद्द' : 'Cancelled by farmer'),
-      user?.full_name || (language === 'hi' ? 'किसान' : 'Farmer')
+      'farmer'
     );
     if (res.success && res.booking) {
       setBooking({ ...res.booking });
@@ -121,6 +115,9 @@ export const BookingTrackingPage: React.FC = () => {
             {language === 'hi' ? 'बुकिंग ID:' : 'Booking ID:'} #{booking.id.slice(-6)}
           </span>
         </div>
+
+        {/* Account Suspension Banner if Farmer is Suspended */}
+        <FarmerSuspensionBanner />
 
         {/* Just Booked Celebration Alert */}
         {justBooked && (
@@ -193,59 +190,96 @@ export const BookingTrackingPage: React.FC = () => {
             rejectionReason={booking.rejection_reason}
           />
 
-          {/* 2-Hour Cancellation Policy Banner */}
+          {/* Cancellation Reliability Policy Banner */}
           {(booking.status === 'pending' || booking.status === 'confirmed') && (
             <div
-              className={`p-4 rounded-2xl border text-xs flex items-start gap-3 transition-colors ${
-                eligibility.canFarmerCancel
-                  ? 'bg-amber-50/70 border-amber-200 text-amber-950'
-                  : 'bg-red-50/80 border-red-200 text-red-950'
+              className={`p-4 sm:p-5 rounded-2xl border text-xs space-y-3 transition-colors ${
+                eligibility.isEligibleForFreeCancel
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                  : 'bg-amber-50/80 border-amber-200 text-amber-950'
               }`}
             >
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  eligibility.canFarmerCancel
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-red-100 text-red-800'
-                }`}
-              >
-                {eligibility.canFarmerCancel ? (
-                  <Clock className="w-5 h-5 text-amber-700" />
-                ) : (
-                  <AlertTriangle className="w-5 h-5 text-red-600" />
-                )}
-              </div>
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center justify-between font-bold">
-                  <span>
-                    {language === 'hi'
-                      ? '2-घंटे की रद्दीकरण नीति (Cancellation Policy)'
-                      : '2-Hour Free Cancellation Policy'}
-                  </span>
-                  {eligibility.canFarmerCancel ? (
-                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                      {language === 'hi' ? 'निःशुल्क रद्द उपलब्ध' : 'Free Cancel Eligible'}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      eligibility.isEligibleForFreeCancel
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {eligibility.isEligibleForFreeCancel ? (
+                      <Clock className="w-5 h-5 text-emerald-700" />
+                    ) : (
+                      <AlertTriangle className="w-5 h-5 text-amber-700" />
+                    )}
+                  </div>
+                  <div>
+                    <h4 className="font-extrabold text-sm text-slate-900">
+                      {language === 'hi'
+                        ? 'रद्दीकरण नीति एवं समय सीमा (Cancellation Policy)'
+                        : 'Cancellation Policy & Free Window'}
+                    </h4>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {eligibility.deadlineType === 'standard_12h'
+                        ? (language === 'hi' ? '12 घंटे पूर्व रद्दीकरण नियम' : '12-Hour Advance Schedule Rule')
+                        : (language === 'hi' ? '20 मिनट की ग्रेस अवधि नियम' : '20-Minute Confirmation Grace Period')}
                     </span>
-                  ) : (
-                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-red-100 text-red-800">
-                      {language === 'hi' ? 'समय सीमा समाप्त' : 'Deadline Passed'}
-                    </span>
-                  )}
+                  </div>
                 </div>
-                {eligibility.canFarmerCancel ? (
-                  <p className="text-[11px] leading-relaxed text-amber-900/90 font-medium">
-                    {language === 'hi'
-                      ? `आप काम शुरू होने से 2 घंटे पहले तक (${eligibility.deadlineDisplay} तक) बिना किसी शुल्क के बुकिंग रद्द कर सकते हैं। शेष समय: ~${eligibility.hoursRemaining} घंटे।`
-                      : `You can cancel free of charge up to 2 hours before the start time (until ${eligibility.deadlineDisplay}). Remaining time: ~${eligibility.hoursRemaining} hrs.`}
-                  </p>
+
+                {eligibility.isEligibleForFreeCancel ? (
+                  <span className="text-[10px] font-extrabold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    {language === 'hi' ? 'निःशुल्क रद्द उपलब्ध' : 'Free Cancel Eligible'}
+                  </span>
                 ) : (
-                  <p className="text-[11px] leading-relaxed text-red-900/90 font-medium">
-                    {language === 'hi'
-                      ? `काम शुरू होने में 2 घंटे से कम समय बाकी है (${eligibility.deadlineDisplay} बीत चुकी है)। ट्रैक्टर मालिक तैयारी कर चुके हैं। यदि जरूरी हो तो सीधे ट्रैक्टर मालिक से फोन पर संपर्क करें।`
-                      : `Less than 2 hours remain before start time (deadline ${eligibility.deadlineDisplay} passed). The tractor may already be dispatched. Direct owner contact is recommended.`}
-                  </p>
+                  <span className="text-[10px] font-extrabold px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                    {language === 'hi' ? `शुल्क लागू: ₹${LATE_CANCELLATION_FEE}` : `Late Fee: ₹${LATE_CANCELLATION_FEE}`}
+                  </span>
                 )}
               </div>
+
+              {/* Deadline & Remaining Time Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-[11px]">
+                <div className="bg-white/80 p-2.5 rounded-xl border border-slate-200/70">
+                  <span className="text-slate-400 font-bold block text-[10px] uppercase">
+                    {language === 'hi' ? 'निःशुल्क समय सीमा' : 'Free Cancel Deadline'}
+                  </span>
+                  <span className="font-black text-slate-800 block mt-0.5">
+                    {eligibility.deadlineDisplay}
+                  </span>
+                </div>
+
+                <div className="bg-white/80 p-2.5 rounded-xl border border-slate-200/70">
+                  <span className="text-slate-400 font-bold block text-[10px] uppercase">
+                    {language === 'hi' ? 'शेष समय' : 'Remaining Time'}
+                  </span>
+                  <span className={`font-black block mt-0.5 ${
+                    eligibility.isEligibleForFreeCancel ? 'text-emerald-700' : 'text-amber-800'
+                  }`}>
+                    {eligibility.isEligibleForFreeCancel
+                      ? (language === 'hi' ? eligibility.remainingTextHi : eligibility.remainingTextEn)
+                      : (language === 'hi' ? 'समय सीमा समाप्त (Expired)' : 'Window Expired')}
+                  </span>
+                </div>
+
+                <div className="bg-white/80 p-2.5 rounded-xl border border-slate-200/70">
+                  <span className="text-slate-400 font-bold block text-[10px] uppercase">
+                    {language === 'hi' ? 'रद्दीकरण शुल्क' : 'Applicable Fee'}
+                  </span>
+                  <span className={`font-black block mt-0.5 ${
+                    eligibility.applicableFee === 0 ? 'text-emerald-700' : 'text-red-700'
+                  }`}>
+                    {eligibility.applicableFee === 0
+                      ? (language === 'hi' ? '₹0 (निःशुल्क)' : '₹0 (Free)')
+                      : formatCurrency(eligibility.applicableFee)}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-600 font-medium pt-0.5">
+                {language === 'hi' ? eligibility.policyNoteHi : eligibility.policyNoteEn}
+              </p>
             </div>
           )}
 
@@ -254,9 +288,16 @@ export const BookingTrackingPage: React.FC = () => {
             <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-3">
               <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <div className="space-y-1 flex-1">
-                <h5 className="font-bold text-sm text-red-950">
-                  {language === 'hi' ? 'यह बुकिंग रद्द कर दी गई है' : 'This Booking Was Cancelled'}
-                </h5>
+                <div className="flex items-center justify-between">
+                  <h5 className="font-bold text-sm text-red-950">
+                    {language === 'hi' ? 'यह बुकिंग रद्द कर दी गई है' : 'This Booking Was Cancelled'}
+                  </h5>
+                  {booking.cancellation_fee !== undefined && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-100 text-red-800">
+                      Fee: {formatCurrency(booking.cancellation_fee)}
+                    </span>
+                  )}
+                </div>
                 {booking.cancellation_reason && (
                   <p className="text-[11px] text-red-800 font-medium">
                     <strong>{language === 'hi' ? 'कारण: ' : 'Reason: '}</strong>
@@ -485,21 +526,25 @@ export const BookingTrackingPage: React.FC = () => {
       {/* Cancellation Confirmation Modal */}
       {showCancelModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 border border-slate-200">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-              eligibility.canFarmerCancel ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'
+              eligibility.isEligibleForFreeCancel ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
             }`}>
-              <AlertTriangle className="w-6 h-6" />
+              {eligibility.isEligibleForFreeCancel ? (
+                <Clock className="w-6 h-6" />
+              ) : (
+                <AlertTriangle className="w-6 h-6" />
+              )}
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                  eligibility.canFarmerCancel ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                  eligibility.isEligibleForFreeCancel ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                 }`}>
-                  {eligibility.canFarmerCancel
-                    ? (language === 'hi' ? 'निःशुल्क रद्दीकरण अवधि' : 'Free Cancellation Window')
-                    : (language === 'hi' ? '2-घंटे की सीमा समाप्त' : '2-Hr Window Passed')}
+                  {eligibility.isEligibleForFreeCancel
+                    ? (language === 'hi' ? 'निःशुल्क रद्दीकरण विंडो' : 'Free Cancellation Active')
+                    : (language === 'hi' ? 'विलंब रद्दीकरण (शुल्क लागू)' : 'Late Cancellation (Fee Applies)')}
                 </span>
                 <span className="text-[11px] font-mono text-slate-400">
                   #{booking.id.slice(-6)}
@@ -510,24 +555,68 @@ export const BookingTrackingPage: React.FC = () => {
                 {language === 'hi' ? 'क्या आप बुकिंग रद्द करना चाहते हैं?' : 'Cancel this Booking?'}
               </h3>
 
-              {eligibility.canFarmerCancel ? (
-                <p className="text-xs text-slate-600 mt-1">
-                  {language === 'hi'
-                    ? `आप समय पर रद्द कर रहे हैं (${eligibility.deadlineDisplay} से पहले)। यह रद्दीकरण निःशुल्क है।`
-                    : `You are canceling on time (before ${eligibility.deadlineDisplay}). This cancellation is free.`}
-                </p>
-              ) : (
-                <div className="mt-2 p-3 bg-red-50 rounded-xl border border-red-200 text-xs text-red-800 space-y-1">
+              {eligibility.isEligibleForFreeCancel ? (
+                <div className="mt-2 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
                   <p className="font-bold">
                     {language === 'hi'
-                      ? `चेतावनी: शुरू होने में 2 घंटे से कम समय बचा है (${eligibility.deadlineDisplay} बीत चुकी है)।`
-                      : `Warning: Less than 2 hours remain (deadline ${eligibility.deadlineDisplay} passed).`}
+                      ? `आप समय पर रद्द कर रहे हैं (${eligibility.deadlineDisplay} से पहले)।`
+                      : `You are cancelling on time (before ${eligibility.deadlineDisplay}).`}
                   </p>
-                  <p className="text-[11px] text-red-700">
+                  <p className="text-[11px] text-emerald-800">
                     {language === 'hi'
-                      ? 'ट्रैक्टर मालिक प्रस्थान की तैयारी कर चुके हो सकते हैं। कृपया पहले सीधे मालिक से फोन पर बात करें।'
-                      : 'The owner may have already prepared the tractor. Please contact the owner directly before cancelling.'}
+                      ? `लागू रद्दीकरण शुल्क: ₹0 (निःशुल्क)। शेष समय: ${eligibility.remainingTextHi}`
+                      : `Applicable fee: ₹0 (Free). Remaining time: ${eligibility.remainingTextEn}`}
                   </p>
+                </div>
+              ) : (
+                <div className="mt-2 p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-950 space-y-1.5">
+                  <p className="font-bold text-amber-900">
+                    {language === 'hi'
+                      ? `चेतावनी: निःशुल्क रद्दीकरण समय सीमा (${eligibility.deadlineDisplay}) समाप्त हो चुकी है।`
+                      : `Warning: Free cancellation deadline (${eligibility.deadlineDisplay}) passed.`}
+                  </p>
+                  <p className="text-[11px] text-amber-900 font-semibold leading-relaxed">
+                    {language === 'hi'
+                      ? `लागू विलंब रद्दीकरण शुल्क: ₹${eligibility.applicableFee}।`
+                      : `Applicable late cancellation fee: ₹${eligibility.applicableFee}.`}
+                  </p>
+                </div>
+              )}
+
+              {/* Consecutive Cancellation Counter Impact Preview */}
+              {booking.status === 'confirmed' ? (
+                <div className={`mt-2.5 p-3 rounded-xl border text-xs space-y-1.5 ${
+                  ((user?.consecutive_cancellations || 0) + 1) >= 5
+                    ? 'bg-red-50 border-red-300 text-red-950'
+                    : 'bg-amber-50 border-amber-200 text-amber-950'
+                }`}>
+                  <div className="flex items-center justify-between font-bold">
+                    <span>
+                      {language === 'hi' ? 'लगातार रद्दीकरण प्रभाव:' : 'Consecutive Cancellation Impact:'}
+                    </span>
+                    <span className="font-mono px-2 py-0.5 bg-white/80 rounded border font-bold">
+                      {user?.consecutive_cancellations || 0} / 5 ➔ {Math.min(5, (user?.consecutive_cancellations || 0) + 1)} / 5
+                    </span>
+                  </div>
+                  {((user?.consecutive_cancellations || 0) + 1) >= 5 ? (
+                    <p className="text-[11px] font-bold text-red-700 leading-relaxed">
+                      {language === 'hi'
+                        ? '🚨 अंतिम चेतावनी: यह आपका 5वाँ लगातार रद्दीकरण होगा! पुष्टि करते ही आपका खाता तुरंत निलंबित हो जाएगा और बहाली के लिए ₹299 शुल्क आवश्यक होगा।'
+                        : '🚨 FINAL WARNING: This will be your 5th consecutive cancellation! Your account will be immediately suspended upon confirmation, requiring a ₹299 reactivation fee.'}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-amber-900 leading-relaxed">
+                      {language === 'hi'
+                        ? `सावधानी: यह रद्दीकरण ${(user?.consecutive_cancellations || 0) + 1}/5 गिना जाएगा। 5 लगातार रद्दीकरण पर खाता निलंबित हो जाएगा। 1 राइड पूरी करने पर यह 0 हो जाएगा।`
+                        : `Notice: This will be cancellation ${(user?.consecutive_cancellations || 0) + 1} of 5. Reaching 5 consecutive cancellations suspends your account. 1 completed ride resets counter to 0.`}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600">
+                  ℹ️ {language === 'hi'
+                    ? 'लंबित (Pending) अनुरोध रद्द करने पर आपका रद्दीकरण काउंटर नहीं बढ़ता है।'
+                    : 'Cancelling a pending request does not increment your consecutive cancellation counter.'}
                 </div>
               )}
             </div>
@@ -564,16 +653,20 @@ export const BookingTrackingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
-                className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors"
+                className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmCancel}
-                className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition-colors"
+                className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
               >
-                {language === 'hi' ? 'हाँ, बुकिंग रद्द करें' : 'Confirm Cancellation'}
+                {eligibility.applicableFee > 0
+                  ? (language === 'hi'
+                      ? `रद्दीकरण पुष्टि (₹${eligibility.applicableFee} शुल्क)`
+                      : `Confirm (₹${eligibility.applicableFee} Fee)`)
+                  : (language === 'hi' ? 'हाँ, बुकिंग रद्द करें' : 'Confirm Cancellation')}
               </button>
             </div>
           </div>

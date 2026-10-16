@@ -9,23 +9,19 @@ import { ReviewModal } from '@/components/booking/ReviewModal';
 import { formatDate, formatDateTime, formatCurrency } from '@/lib/utils';
 import { getCancellationEligibility } from '@/lib/validation';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
+import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBanner';
 import {
   CalendarCheck,
   Calendar,
   Clock,
   MapPin,
   Tractor,
-  ArrowRight,
   Star,
-  Search,
-  Filter,
   Phone,
   ChevronRight,
   RotateCcw,
   XCircle,
   AlertTriangle,
-  ShieldCheck,
-  CheckCircle2,
   Info
 } from 'lucide-react';
 import { Booking } from '@/types/database';
@@ -33,7 +29,7 @@ import { Booking } from '@/types/database';
 export const FarmerBookingsPage: React.FC = () => {
   const { t } = useTranslation();
   const { language } = useLanguage();
-  const { user, role } = useAuth();
+  const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'all' | 'active' | 'completed' | 'cancelled'>('all');
   const [selectedBookingForReview, setSelectedBookingForReview] = useState<Booking | null>(null);
@@ -60,7 +56,8 @@ export const FarmerBookingsPage: React.FC = () => {
     const res = AgritracStore.updateBookingStatus(
       cancellingBooking.id,
       'cancelled',
-      cancelReason || (language === 'hi' ? 'किसान द्वारा रद्द' : 'Cancelled by farmer')
+      cancelReason || (language === 'hi' ? 'किसान द्वारा रद्द' : 'Cancelled by farmer'),
+      'farmer'
     );
     if (res.success) {
       setCancellingBooking(null);
@@ -95,6 +92,67 @@ export const FarmerBookingsPage: React.FC = () => {
             <Tractor className="w-4 h-4 text-[#F4C542]" />
             <span>{language === 'hi' ? 'नया ट्रैक्टर बुक करें' : 'Book a Tractor'}</span>
           </Link>
+        </div>
+
+        {/* Account Suspension Banner if Farmer is Suspended */}
+        <FarmerSuspensionBanner onReactivated={() => window.location.reload()} />
+
+        {/* Account Reliability Card */}
+        <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                {language === 'hi' ? 'राइड विश्वसनीयता ट्रैकर:' : 'Ride Reliability Counter:'}
+              </span>
+              <span
+                className={`text-xs font-black px-2.5 py-0.5 rounded-full font-mono ${
+                  (user?.consecutive_cancellations || 0) === 0
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : (user?.consecutive_cancellations || 0) < 4
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {user?.consecutive_cancellations || 0} / 5
+              </span>
+              {user?.is_suspended ? (
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white animate-pulse">
+                  {language === 'hi' ? 'निलंबित (Suspended)' : 'Suspended'}
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                  {language === 'hi' ? 'सक्रिय खाता (Active)' : 'Active'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-600">
+              {language === 'hi'
+                ? 'नियम: लगातार 5 राइड्स रद्द करने पर खाता निलंबित हो जाएगा। 1 राइड पूरी करने पर काउंटर 0 पर रीसेट हो जाता है।'
+                : 'Policy: Reaching 5 consecutive cancellations suspends account. 1 completed ride resets counter to 0.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 self-start sm:self-auto">
+            {[1, 2, 3, 4, 5].map((slot) => {
+              const count = user?.consecutive_cancellations || 0;
+              const isFilled = count >= slot;
+              return (
+                <div
+                  key={slot}
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs transition-all ${
+                    isFilled
+                      ? count >= 5
+                        ? 'bg-red-600 text-white shadow-xs'
+                        : 'bg-amber-500 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-400 border border-slate-200'
+                  }`}
+                  title={`Cancellation ${slot} of 5`}
+                >
+                  {slot}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* 4 Uber-style Tab Filters */}
@@ -290,8 +348,8 @@ export const FarmerBookingsPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {/* Cancel button if active and eligible */}
-                      {isActive && (
+                      {/* Cancel button for pending and confirmed bookings */}
+                      {(booking.status === 'pending' || booking.status === 'confirmed') && (
                         <button
                           onClick={() => setCancellingBooking(booking)}
                           className="px-3 py-2 bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 font-bold text-xs rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
@@ -339,50 +397,117 @@ export const FarmerBookingsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Cancellation Modal with 2-hour policy enforcement */}
+      {/* Cancellation Modal with Reliability Policy Enforcement */}
       {cancellingBooking && (() => {
         const eligibility = getCancellationEligibility(cancellingBooking);
 
         return (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 border border-slate-200">
               <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-                eligibility.isEligibleForFreeCancel ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'
+                eligibility.isEligibleForFreeCancel ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
               }`}>
-                <AlertTriangle className="w-6 h-6" />
+                {eligibility.isEligibleForFreeCancel ? (
+                  <Clock className="w-6 h-6" />
+                ) : (
+                  <AlertTriangle className="w-6 h-6" />
+                )}
               </div>
 
               <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                    eligibility.isEligibleForFreeCancel ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {eligibility.isEligibleForFreeCancel
+                      ? (language === 'hi' ? 'निःशुल्क रद्दीकरण' : 'Free Cancellation')
+                      : (language === 'hi' ? 'विलंब रद्दीकरण (शुल्क लागू)' : 'Late Cancellation (Fee Applies)')}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    #{cancellingBooking.id.slice(-6)}
+                  </span>
+                </div>
+
                 <h3 className="font-black text-lg text-slate-900">
                   {language === 'hi' ? 'राइड रद्दीकरण' : 'Cancel Ride'}
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Booking #{cancellingBooking.id.slice(-6)} • {cancellingBooking.tractor?.brand} {cancellingBooking.tractor?.model}
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {cancellingBooking.tractor?.brand} {cancellingBooking.tractor?.model}
                 </p>
               </div>
 
               {/* Policy explanation */}
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1">
-                <span className="font-bold text-slate-800 block">
-                  {language === 'hi' ? '2-घंटे की रद्दीकरण नीति (Cancellation Policy):' : '2-Hour Cancellation Policy:'}
+                <span className="font-bold text-slate-800 block text-[11px]">
+                  {language === 'hi' ? 'रद्दीकरण नीति विवरण:' : 'Cancellation Policy Details:'}
                 </span>
                 <p className="text-slate-600 text-[11px] leading-relaxed">
                   {language === 'hi' ? eligibility.policyNoteHi : eligibility.policyNoteEn}
                 </p>
-                <div className="pt-1 text-[11px] font-bold text-emerald-800">
-                  {language === 'hi'
-                    ? `रद्दीकरण समय सीमा: ${eligibility.deadlineDisplay}`
-                    : `Cancellation Deadline: ${eligibility.deadlineDisplay}`}
+                <div className="pt-1 flex justify-between items-center text-[11px] font-bold">
+                  <span className="text-slate-500">
+                    {language === 'hi' ? 'समय सीमा:' : 'Deadline:'} {eligibility.deadlineDisplay}
+                  </span>
+                  <span className={eligibility.applicableFee === 0 ? 'text-emerald-700' : 'text-red-700'}>
+                    {eligibility.applicableFee === 0 ? 'Fee: ₹0' : `Fee: ₹${eligibility.applicableFee}`}
+                  </span>
                 </div>
               </div>
 
               {eligibility.canFarmerCancel ? (
                 <>
-                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 font-medium">
-                    ✓ {language === 'hi'
-                      ? `आप समय सीमा के अंदर हैं (${eligibility.remainingTextHi})। रद्दीकरण निःशुल्क है।`
-                      : `You are within the window (${eligibility.remainingTextEn}). Free cancellation permitted.`}
-                  </div>
+                  {eligibility.isEligibleForFreeCancel ? (
+                    <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 font-medium">
+                      ✓ {language === 'hi'
+                        ? `आप समय सीमा के अंदर हैं (${eligibility.remainingTextHi})। रद्दीकरण निःशुल्क है।`
+                        : `You are within the window (${eligibility.remainingTextEn}). Free cancellation applies.`}
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-950 space-y-1">
+                      <p className="font-bold text-amber-900">
+                        {language === 'hi'
+                          ? `⚠️ समय सीमा समाप्त: ₹${eligibility.applicableFee} शुल्क लागू होगा।`
+                          : `⚠️ Deadline passed: ₹${eligibility.applicableFee} late cancellation fee applies.`}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Consecutive Cancellation Counter Impact Preview */}
+                  {cancellingBooking.status === 'confirmed' ? (
+                    <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                      ((user?.consecutive_cancellations || 0) + 1) >= 5
+                        ? 'bg-red-50 border-red-300 text-red-950'
+                        : 'bg-amber-50 border-amber-200 text-amber-950'
+                    }`}>
+                      <div className="flex items-center justify-between font-bold">
+                        <span>
+                          {language === 'hi' ? 'लगातार रद्दीकरण प्रभाव:' : 'Consecutive Cancellation Impact:'}
+                        </span>
+                        <span className="font-mono px-2 py-0.5 bg-white/80 rounded border font-bold">
+                          {user?.consecutive_cancellations || 0} / 5 ➔ {Math.min(5, (user?.consecutive_cancellations || 0) + 1)} / 5
+                        </span>
+                      </div>
+                      {((user?.consecutive_cancellations || 0) + 1) >= 5 ? (
+                        <p className="text-[11px] font-bold text-red-700 leading-relaxed">
+                          {language === 'hi'
+                            ? '🚨 अंतिम चेतावनी: यह आपका 5वाँ लगातार रद्दीकरण होगा! पुष्टि करते ही आपका खाता तुरंत निलंबित हो जाएगा और बहाली के लिए ₹299 शुल्क आवश्यक होगा।'
+                            : '🚨 FINAL WARNING: This will be your 5th consecutive cancellation! Your account will be immediately suspended upon confirmation, requiring a ₹299 reactivation fee.'}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-amber-900 leading-relaxed">
+                          {language === 'hi'
+                            ? `सावधानी: यह रद्दीकरण ${(user?.consecutive_cancellations || 0) + 1}/5 गिना जाएगा। 5 लगातार रद्दीकरण पर खाता निलंबित हो जाएगा। 1 राइड पूरी करने पर यह 0 हो जाएगा।`
+                            : `Notice: This will be cancellation ${(user?.consecutive_cancellations || 0) + 1} of 5. Reaching 5 consecutive cancellations suspends your account. 1 completed ride resets counter to 0.`}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600">
+                      ℹ️ {language === 'hi'
+                        ? 'लंबित (Pending) अनुरोध रद्द करने पर आपका रद्दीकरण काउंटर नहीं बढ़ता है।'
+                        : 'Cancelling a pending request does not increment your consecutive cancellation counter.'}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -413,16 +538,18 @@ export const FarmerBookingsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCancellingBooking(null)}
-                      className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
+                      className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
                     >
                       {t('common.back')}
                     </button>
                     <button
                       type="button"
                       onClick={handleConfirmCancel}
-                      className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow"
+                      className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow cursor-pointer"
                     >
-                      {language === 'hi' ? 'हाँ, रद्द करें' : 'Confirm Cancel'}
+                      {eligibility.applicableFee > 0
+                        ? (language === 'hi' ? `स्वीकार करें व रद्द करें (₹${eligibility.applicableFee})` : `Confirm (₹${eligibility.applicableFee} Fee)`)
+                        : (language === 'hi' ? 'हाँ, रद्द करें' : 'Confirm Cancel')}
                     </button>
                   </div>
                 </>
@@ -447,7 +574,7 @@ export const FarmerBookingsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCancellingBooking(null)}
-                      className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
+                      className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
                     >
                       {t('common.back')}
                     </button>

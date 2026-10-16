@@ -33,3 +33,7 @@ dist-ssr
 .vercel
 
 .vercel
+
+# Ignore local presentation materials
+*.pptx
+generate_mentor_presentation.py
