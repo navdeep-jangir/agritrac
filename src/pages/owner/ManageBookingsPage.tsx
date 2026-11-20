@@ -16,9 +16,12 @@ import {
   Clock,
   Calendar,
   MapPin,
-  ChevronLeft
+  ChevronLeft,
+  ShieldCheck,
+  AlertCircle,
+  KeyRound,
 } from 'lucide-react';
-import { BookingStatus } from '@/types/database';
+import { Booking, BookingStatus } from '@/types/database';
 
 export const ManageBookingsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -36,6 +39,52 @@ export const ManageBookingsPage: React.FC = () => {
     } else {
       alert(res.error || 'Failed to update booking status');
     }
+  };
+
+  const [otpModal, setOtpModal] = useState<{
+    isOpen: boolean;
+    booking: Booking | null;
+    targetStatus: 'in_progress' | 'completed';
+    expectedOtp: string;
+    enteredOtp: string;
+    error: string | null;
+  }>({
+    isOpen: false,
+    booking: null,
+    targetStatus: 'in_progress',
+    expectedOtp: '',
+    enteredOtp: '',
+    error: null,
+  });
+
+  const handleOpenOtpModal = (booking: Booking, targetStatus: 'in_progress' | 'completed') => {
+    const expected = targetStatus === 'in_progress' ? (booking.start_otp || '4821') : (booking.end_otp || '7935');
+    setOtpModal({
+      isOpen: true,
+      booking,
+      targetStatus,
+      expectedOtp: expected,
+      enteredOtp: '',
+      error: null,
+    });
+  };
+
+  const handleVerifyOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpModal.booking) return;
+
+    if (otpModal.enteredOtp.trim() !== otpModal.expectedOtp.trim()) {
+      setOtpModal(prev => ({
+        ...prev,
+        error: language === 'hi'
+          ? `गलत OTP दर्ज किया गया है। कृपया किसान से सही 4-अंकीय ${prev.targetStatus === 'in_progress' ? 'Start' : 'End'} OTP पूछें।`
+          : `Invalid OTP. Please request the correct 4-digit ${prev.targetStatus === 'in_progress' ? 'Start' : 'End'} OTP from the farmer.`,
+      }));
+      return;
+    }
+
+    handleStatusChange(otpModal.booking.id, otpModal.targetStatus);
+    setOtpModal(prev => ({ ...prev, isOpen: false }));
   };
 
   const handleRejectPrompt = (bookingId: string) => {
@@ -199,21 +248,21 @@ export const ManageBookingsPage: React.FC = () => {
 
                     {b.status === 'confirmed' && (
                       <button
-                        onClick={() => handleStatusChange(b.id, 'in_progress')}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1"
+                        onClick={() => handleOpenOtpModal(b, 'in_progress')}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5"
                       >
-                        <PlayCircle className="w-4 h-4" />
-                        <span>{language === 'hi' ? 'काम शुरू करें' : 'Start Job'}</span>
+                        <PlayCircle className="w-4 h-4 text-amber-300" />
+                        <span>{language === 'hi' ? 'काम शुरू करें (OTP)' : 'Start Job (OTP)'}</span>
                       </button>
                     )}
 
                     {b.status === 'in_progress' && (
                       <button
-                        onClick={() => handleStatusChange(b.id, 'completed')}
-                        className="px-4 py-2 bg-green-700 hover:bg-green-800 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1"
+                        onClick={() => handleOpenOtpModal(b, 'completed')}
+                        className="px-4 py-2 bg-green-700 hover:bg-green-800 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5"
                       >
-                        <CheckCheck className="w-4 h-4" />
-                        <span>{language === 'hi' ? 'काम पूर्ण चिह्नित करें' : 'Mark Completed'}</span>
+                        <CheckCheck className="w-4 h-4 text-amber-300" />
+                        <span>{language === 'hi' ? 'काम पूर्ण करें (OTP)' : 'Mark Completed (OTP)'}</span>
                       </button>
                     )}
                   </div>
@@ -223,6 +272,113 @@ export const ManageBookingsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* OTP Verification Modal */}
+      {otpModal.isOpen && otpModal.booking && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                  otpModal.targetStatus === 'in_progress' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
+                }`}>
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">
+                    {otpModal.targetStatus === 'in_progress'
+                      ? (language === 'hi' ? 'खेत पर काम शुरू OTP' : 'Start Work Verification')
+                      : (language === 'hi' ? 'काम समाप्ति OTP' : 'Work Completion Verification')}
+                  </h3>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    ID: #{otpModal.booking.id.slice(-6)} • {otpModal.booking.farmer_name}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOtpModal(prev => ({ ...prev, isOpen: false }))}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-xl"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {otpModal.targetStatus === 'in_progress'
+                ? (language === 'hi'
+                    ? 'खेत पर पहुंचने के बाद किसान से 4-अंकीय Start OTP प्राप्त करके यहाँ दर्ज करें।'
+                    : 'Enter the 4-digit Start OTP provided by the farmer upon reaching their field.')
+                : (language === 'hi'
+                    ? 'खेत का काम समाप्त होने पर किसान द्वारा दिया गया 4-अंकीय End OTP दर्ज करें।'
+                    : 'Enter the 4-digit End OTP provided by the farmer once work is completed.')}
+            </p>
+
+            {otpModal.error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-800">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{otpModal.error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 text-center">
+                  {language === 'hi' ? '4-अंकीय OTP दर्ज करें' : 'Enter 4-Digit OTP'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={4}
+                  required
+                  autoFocus
+                  value={otpModal.enteredOtp}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/[^0-9]/g, '');
+                    setOtpModal(prev => ({ ...prev, enteredOtp: val, error: null }));
+                  }}
+                  placeholder="• • • •"
+                  className="w-full text-center text-3xl font-black font-mono tracking-widest py-3 px-4 bg-slate-50 border-2 border-slate-300 rounded-2xl focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none text-slate-900"
+                />
+              </div>
+
+              {/* Quick Demo Helper */}
+              <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-2.5 flex items-center justify-between text-xs">
+                <span className="text-[11px] text-amber-900 font-medium">
+                  {language === 'hi' ? 'डेमो किसान OTP:' : 'Farmer Demo OTP:'} <strong className="font-mono text-amber-950 font-bold">{otpModal.expectedOtp}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOtpModal(prev => ({ ...prev, enteredOtp: prev.expectedOtp, error: null }))}
+                  className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+                >
+                  {language === 'hi' ? 'ऑटो-भरें' : 'Auto-fill'}
+                </button>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setOtpModal(prev => ({ ...prev, isOpen: false }))}
+                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
+                >
+                  {language === 'hi' ? 'रद्द करें' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                >
+                  <ShieldCheck className="w-4 h-4 text-amber-300" />
+                  <span>
+                    {otpModal.targetStatus === 'in_progress'
+                      ? (language === 'hi' ? 'सत्यापित कर शुरू करें' : 'Verify & Start')
+                      : (language === 'hi' ? 'सत्यापित कर पूर्ण करें' : 'Verify & Complete')}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

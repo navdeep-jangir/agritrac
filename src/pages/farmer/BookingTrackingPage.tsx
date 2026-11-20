@@ -190,6 +190,84 @@ export const BookingTrackingPage: React.FC = () => {
             rejectionReason={booking.rejection_reason}
           />
 
+          {/* OTP Verification Card for Field Start (When Confirmed) */}
+          {booking.status === 'confirmed' && (
+            <div className="p-5 sm:p-6 bg-gradient-to-br from-emerald-950 via-emerald-900 to-[#143D24] text-white rounded-3xl shadow-lg border border-emerald-700/50 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 text-emerald-300 flex items-center justify-center shrink-0 border border-white/20 shadow-inner">
+                    <ShieldCheck className="w-6 h-6 text-[#F4C542]" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
+                      {language === 'hi' ? 'खेत पर काम शुरू करने का OTP' : 'Start Work Verification OTP'}
+                    </span>
+                    <h3 className="text-base sm:text-lg font-black text-white">
+                      {language === 'hi' ? 'ड्राइवर को यह OTP बताएं' : 'Share this OTP with Driver'}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="bg-white/10 border-2 border-[#F4C542] rounded-2xl px-6 py-3 text-center self-start sm:self-auto backdrop-blur-xs shadow-md">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-200 block">
+                    START OTP
+                  </span>
+                  <span className="text-3xl sm:text-4xl font-black font-mono tracking-widest text-[#F4C542]">
+                    {booking.start_otp || '4821'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-white/15 flex items-start gap-2 text-xs text-emerald-100">
+                <span className="text-amber-300 font-bold shrink-0">⚠️</span>
+                <p className="leading-relaxed font-medium">
+                  {language === 'hi'
+                    ? 'सुरक्षा नियम: यह 4-अंकीय OTP ड्राइवर को तभी बताएं जब ट्रैक्टर आपके खेत पर पहुंच जाए और काम शुरू करने को तैयार हो।'
+                    : 'Security rule: Share this 4-digit OTP with the driver only when the tractor reaches your farm and is ready to begin work.'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* OTP Verification Card for Field Completion (When In Progress) */}
+          {booking.status === 'in_progress' && (
+            <div className="p-5 sm:p-6 bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl shadow-lg border border-blue-700/50 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 text-blue-300 flex items-center justify-center shrink-0 border border-white/20 shadow-inner">
+                    <CheckCircle2 className="w-6 h-6 text-[#F4C542]" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-blue-300 block">
+                      {language === 'hi' ? 'काम समाप्ति का OTP' : 'Work Completion OTP'}
+                    </span>
+                    <h3 className="text-base sm:text-lg font-black text-white">
+                      {language === 'hi' ? 'काम संतोषजनक होने पर OTP दें' : 'Share OTP when Job is Done'}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="bg-white/10 border-2 border-[#F4C542] rounded-2xl px-6 py-3 text-center self-start sm:self-auto backdrop-blur-xs shadow-md">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-blue-200 block">
+                    END OTP
+                  </span>
+                  <span className="text-3xl sm:text-4xl font-black font-mono tracking-widest text-[#F4C542]">
+                    {booking.end_otp || '7935'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-white/15 flex items-start gap-2 text-xs text-blue-100">
+                <span className="text-amber-300 font-bold shrink-0">ℹ️</span>
+                <p className="leading-relaxed font-medium">
+                  {language === 'hi'
+                    ? 'खेत की जुताई/काम पूर्ण व संतोषजनक होने पर ही ड्राइवर को यह एंड OTP बताएं ताकि काम पूरा दर्ज हो सके।'
+                    : 'Share this End OTP only after field work is completed to your satisfaction to verify final delivery.'}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Cancellation Reliability Policy Banner */}
           {(booking.status === 'pending' || booking.status === 'confirmed') && (
             <div
@@ -346,9 +424,17 @@ export const BookingTrackingPage: React.FC = () => {
                   <p className="text-xs font-semibold text-slate-600 mt-0.5">
                     {language === 'hi' ? 'मालिक:' : 'Owner:'} <strong className="text-slate-900">{tractor?.owner_name || 'रामकिशन यादव'}</strong>
                   </p>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
                     <span className="bg-slate-200/70 text-slate-800 px-2 py-0.5 rounded font-bold text-[11px]">
                       {tractor?.horsepower || '45'} HP
+                    </span>
+                    {tractor?.registration_number && (
+                      <span className="bg-slate-900 text-amber-300 font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-slate-700 tracking-wider">
+                        {tractor.registration_number}
+                      </span>
+                    )}
+                    <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded border border-emerald-300">
+                      ✓ RC
                     </span>
                     <span>•</span>
                     <span className="flex items-center text-amber-600 font-bold">
@@ -360,27 +446,28 @@ export const BookingTrackingPage: React.FC = () => {
               </div>
 
               {/* Action Buttons: Direct Call & WhatsApp */}
-              <div className="flex flex-wrap sm:flex-col gap-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
                 <a
                   href={`tel:${tractor?.owner_phone || '+919876543210'}`}
-                  className="flex-1 sm:flex-initial py-3 px-5 bg-[#1F6B3B] hover:bg-[#12452A] text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
+                  className="py-2.5 px-4 bg-[#1F6B3B] hover:bg-[#12452A] text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[42px]"
                 >
                   <Phone className="w-4 h-4 text-[#F4C542]" />
-                  <span>{language === 'hi' ? 'मालिक को कॉल करें' : 'Call Owner'}</span>
+                  <span>{language === 'hi' ? 'कॉल करें' : 'Call Owner'}</span>
                 </a>
 
                 <a
                   href={`https://wa.me/91${getCleanPhone(tractor?.owner_phone)}?text=${encodeURIComponent(
                     language === 'hi'
-                      ? `नमस्ते, मैंने AgriTrac पर आपके ट्रैक्टर ${tractor?.brand} ${tractor?.model} की बुकिंग #${booking.id.slice(-6)} की है।`
-                      : `Hello, I have booked your tractor ${tractor?.brand} ${tractor?.model} on AgriTrac (Booking #${booking.id.slice(-6)}).`
+                      ? `📍 खेत का लोकेशन व बुकिंग विवरण:\nबुकिंग ID: #${booking.id.slice(-6)}\nट्रैक्टर: ${tractor?.brand} ${tractor?.model}\nकिसान: ${booking.farmer_name}\nखेत का पता: ${booking.work_location}\nतारीख: ${formatDate(booking.work_date, language)} (${booking.start_time} बजे)\nकृपया समय पर पहुंचें।`
+                      : `📍 Field Location & Booking Details:\nBooking ID: #${booking.id.slice(-6)}\nTractor: ${tractor?.brand} ${tractor?.model}\nFarmer: ${booking.farmer_name}\nField Address: ${booking.work_location}\nDate: ${formatDate(booking.work_date, language)} (${booking.start_time})\nPlease reach on time.`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 sm:flex-initial py-3 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 min-h-[44px]"
+                  className="py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 min-h-[42px] shadow-sm"
+                  title="Share Khet Location on WhatsApp"
                 >
-                  <MessageSquare className="w-4 h-4 text-emerald-700" />
-                  <span>WhatsApp</span>
+                  <MessageSquare className="w-4 h-4 text-[#F4C542]" />
+                  <span>{language === 'hi' ? 'खेत लोकेशन भेजें (WhatsApp)' : 'Share Khet on WhatsApp'}</span>
                 </a>
               </div>
             </div>

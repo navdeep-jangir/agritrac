@@ -60,6 +60,37 @@ export function formatDateTime(dateString: string, lang: string = 'en'): string 
 
 export const PLATFORM_SERVICE_FEE = 80;
 
+export const IMPLEMENT_HOURLY_RATES: Record<string, number> = {
+  'Rotavator': 250,
+  'Cultivator / Tiller': 150,
+  'Cultivator': 150,
+  'Trolley': 200,
+  'Heavy Trolley': 200,
+  'Seed Drill / Leveller': 200,
+  'Seed Drill': 200,
+  'Laser Leveller': 200,
+  'Disc Harrow': 180,
+  'Paddy Puddler': 180,
+  'Super Seeder': 220,
+};
+
+export function getImplementHourlyRate(implementName: string): number {
+  if (IMPLEMENT_HOURLY_RATES[implementName]) {
+    return IMPLEMENT_HOURLY_RATES[implementName];
+  }
+  const lower = implementName.toLowerCase();
+  if (lower.includes('rotavator')) return 250;
+  if (lower.includes('cultivator') || lower.includes('tiller')) return 150;
+  if (lower.includes('trolley')) return 200;
+  if (lower.includes('drill') || lower.includes('seed') || lower.includes('level')) return 200;
+  if (lower.includes('harrow') || lower.includes('puddler')) return 180;
+  return 150;
+}
+
+export function generate4DigitOTP(): string {
+  return Math.floor(1000 + Math.random() * 9000).toString();
+}
+
 export interface PricingParams {
   hourlyRate: number;
   durationHours: number;
@@ -77,8 +108,12 @@ export function calculateBookingPrice({
 }: PricingParams) {
   const baseRental = Math.round(hourlyRate * durationHours);
   const driverCharges = withDriver ? Math.round(driverHourlyRate * durationHours) : 0;
-  // Implement rental flat charge per implement (₹150 per implement)
-  const equipmentCharges = selectedImplements.length * 150;
+  
+  // Dynamic implement rental charges per hour based on selected equipment
+  const equipmentCharges = selectedImplements.reduce((sum, imp) => {
+    return sum + Math.round(getImplementHourlyRate(imp) * durationHours);
+  }, 0);
+
   // Transparent platform service fee (fixed nominal ₹80 to keep it affordable for rural farmers)
   const serviceFee = PLATFORM_SERVICE_FEE;
   const total = baseRental + driverCharges + equipmentCharges + serviceFee;

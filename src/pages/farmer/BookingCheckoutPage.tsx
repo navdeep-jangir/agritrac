@@ -60,7 +60,10 @@ export const BookingCheckoutPage: React.FC = () => {
   const [durationHours, setDurationHours] = useState<number>(
     paramHours && paramHours > 0 ? paramHours : 4
   );
-  const [withDriver, setWithDriver] = useState<boolean>(tractor?.has_driver ?? true);
+  const [rentalMode, setRentalMode] = useState<'with_driver_diesel' | 'tractor_only'>(
+    (tractor?.has_driver ?? true) ? 'with_driver_diesel' : 'tractor_only'
+  );
+  const withDriver = rentalMode === 'with_driver_diesel';
   const [selectedImplements, setSelectedImplements] = useState<string[]>(
     tractor?.implements.slice(0, 1) || []
   );
@@ -176,6 +179,7 @@ export const BookingCheckoutPage: React.FC = () => {
       work_date: workDate,
       start_time: startTime,
       duration_hours: durationHours,
+      rental_mode: rentalMode,
       with_driver: withDriver,
       implements_requested: selectedImplements,
       base_rental_amount: pricing.baseRental,
@@ -250,19 +254,30 @@ export const BookingCheckoutPage: React.FC = () => {
               />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
                   {tractor.brand}
                 </span>
                 <span className="text-[11px] font-extrabold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
                   {tractor.horsepower} HP
                 </span>
+                <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3 text-emerald-700" />
+                  <span>{language === 'hi' ? '✓ RC सत्यापित' : '✓ RC Verified'}</span>
+                </span>
+                {tractor.registration_number && (
+                  <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md tracking-wider">
+                    {tractor.registration_number}
+                  </span>
+                )}
               </div>
               <h2 className="text-lg sm:text-xl font-black text-slate-900 mt-1">
                 {tractor.brand} {tractor.model}
               </h2>
-              <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+              <p className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
                 <span>{language === 'hi' ? 'मालिक:' : 'Owner:'} <strong className="text-slate-700">{tractor.owner_name}</strong></span>
+                <span>•</span>
+                <span>📍 {tractor.location_village || tractor.district}</span>
                 <span>•</span>
                 <span className="inline-flex items-center text-amber-600 font-bold">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 mr-0.5" />
@@ -427,77 +442,109 @@ export const BookingCheckoutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Section 2: Driver & Implements Options */}
-          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-sm space-y-5">
+          {/* Section 2: Rental Mode & Implements Options */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-sm space-y-6">
             <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
               <Tractor className="w-5 h-5 text-emerald-700" />
-              <span>{language === 'hi' ? 'ड्राइवर और कृषि उपकरण' : 'Driver & Attachments'}</span>
+              <span>{language === 'hi' ? 'किराया प्रकार और कृषि उपकरण' : 'Rental Mode & Attachments'}</span>
             </h3>
 
-            {/* Driver Selection Card */}
-            {tractor.has_driver ? (
-              <div className="space-y-2">
+            {/* Rental Mode Selection Card */}
+            <div className="space-y-2.5">
+              <div>
                 <span className="block text-xs font-bold text-slate-800">
-                  {t('booking.driverNeeded')}
+                  {language === 'hi' ? 'किराया मोड चुनें (Rental Mode)' : 'Select Rental Mode'}
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div
-                    onClick={() => setWithDriver(true)}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center gap-3 ${
-                      withDriver
-                        ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm shrink-0">
-                      👨‍🌾
-                    </div>
-                    <div>
-                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900">
-                        {language === 'hi' ? 'ड्राइवर साथ में' : 'Driver Included'}
-                      </h4>
-                      <p className="text-[11px] text-emerald-700 font-bold">
-                        +₹{tractor.driver_hourly_rate}/{language === 'hi' ? 'घंटा' : 'hr'}
-                      </p>
-                    </div>
-                  </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {language === 'hi'
+                    ? 'ड्राइवर व डीज़ल सहित संपूर्ण सेवा चुनें या स्वयं चलाने हेतु केवल ट्रैक्टर लें'
+                    : 'Choose all-inclusive service with driver & diesel, or pure machine rental for self-driving.'}
+                </p>
+              </div>
 
-                  <div
-                    onClick={() => setWithDriver(false)}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center gap-3 ${
-                      !withDriver
-                        ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm shrink-0">
-                      🚜
-                    </div>
-                    <div>
-                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900">
-                        {language === 'hi' ? 'ड्राइवर नहीं चाहिए' : 'No Driver Needed'}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Mode 1: With Driver + Diesel (All inclusive) */}
+                <div
+                  onClick={() => setRentalMode('with_driver_diesel')}
+                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3.5 ${
+                    rentalMode === 'with_driver_diesel'
+                      ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20 shadow-xs'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-lg shrink-0 mt-0.5">
+                    👨‍🌾
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-extrabold text-sm text-slate-900">
+                        {language === 'hi' ? 'ड्राइवर + डीज़ल सहित' : 'With Driver + Diesel'}
                       </h4>
-                      <p className="text-[11px] text-slate-500 font-medium">
-                        {language === 'hi' ? 'स्वयं चलाएंगे (₹0)' : 'Self-drive (₹0)'}
-                      </p>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded-md">
+                        {language === 'hi' ? 'सब-सहित' : 'All-Inclusive'}
+                      </span>
                     </div>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      {language === 'hi'
+                        ? 'अनुभवी ड्राइवर और डीज़ल शामिल। चिंतामुक्त खेत जुताई।'
+                        : 'Hassle-free. Skilled operator and fuel included.'}
+                    </p>
+                    <p className="text-xs text-emerald-700 font-bold mt-1.5">
+                      +₹{tractor.driver_hourly_rate}/{language === 'hi' ? 'घंटा' : 'hr'} ({language === 'hi' ? 'ड्राइवर शुल्क' : 'operator fee'})
+                    </p>
+                  </div>
+                </div>
+
+                {/* Mode 2: Tractor Only (Self drive / farmer fuel) */}
+                <div
+                  onClick={() => setRentalMode('tractor_only')}
+                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3.5 ${
+                    rentalMode === 'tractor_only'
+                      ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20 shadow-xs'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-lg shrink-0 mt-0.5">
+                    🚜
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-extrabold text-sm text-slate-900">
+                        {language === 'hi' ? 'केवल ट्रैक्टर (सेल्फ-ड्राइव)' : 'Tractor Only (Self-Drive)'}
+                      </h4>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 bg-slate-200 px-2 py-0.5 rounded-md">
+                        {language === 'hi' ? 'मशीन किराया' : 'Machine Only'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      {language === 'hi'
+                        ? 'किसान स्वयं चलाएंगे और डीज़ल उपलब्ध कराएंगे।'
+                        : 'Farmer provides their own driver and diesel.'}
+                    </p>
+                    <p className="text-xs text-slate-500 font-bold mt-1.5">
+                      +₹0 ({language === 'hi' ? 'कोई ड्राइवर शुल्क नहीं' : 'No driver charges'})
+                    </p>
                   </div>
                 </div>
               </div>
-            ) : null}
+            </div>
 
-            {/* Implements Multi-Select */}
+            {/* Implements Multi-Select with live hourly rates */}
             {tractor.implements.length > 0 && (
-              <div className="pt-2">
+              <div className="pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-slate-800">
-                    {t('booking.selectEquipment')}
-                  </label>
-                  <span className="text-[11px] font-bold text-slate-400">
-                    +₹150 {language === 'hi' ? 'प्रति यंत्र' : 'per implement'}
-                  </span>
+                  <div>
+                    <label className="text-xs font-bold text-slate-800 block">
+                      {t('booking.selectEquipment')}
+                    </label>
+                    <span className="text-[11px] text-slate-500">
+                      {language === 'hi'
+                        ? 'यंत्रों का किराया घंटे के अनुसार पारदर्शी रूप से जुड़ेगा'
+                        : 'Attachments charged dynamically per hour with full transparency'}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 pt-1">
                   {tractor.implements.map((imp) => (
                     <EquipmentBadge
                       key={imp}

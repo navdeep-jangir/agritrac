@@ -242,9 +242,26 @@ export const FarmerBookingsPage: React.FC = () => {
                         <p className="text-xs text-slate-600 mt-0.5 font-medium">
                           {language === 'hi' ? 'मालिक:' : 'Owner:'} <strong className="text-slate-900">{tractor?.owner_name || 'रामकिशन'}</strong>
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {tractor?.horsepower || '50'} HP • {booking.with_driver ? (language === 'hi' ? 'ड्राइवर सहित' : 'With Driver') : (language === 'hi' ? 'सेल्फ-ड्राइव' : 'Self-Drive')}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-500">
+                          <span className="font-bold text-slate-700">{tractor?.horsepower || '50'} HP</span>
+                          {tractor?.registration_number && (
+                            <span className="font-mono bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded border border-slate-300 font-bold">
+                              {tractor.registration_number}
+                            </span>
+                          )}
+                          <span>•</span>
+                          <span>{booking.with_driver ? (language === 'hi' ? 'ड्राइवर सहित' : 'With Driver') : (language === 'hi' ? 'सेल्फ-ड्राइव' : 'Self-Drive')}</span>
+                          {booking.status === 'confirmed' && (
+                            <span className="text-[10px] font-mono font-black bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full ml-1">
+                              OTP: {booking.start_otp || '4821'}
+                            </span>
+                          )}
+                          {booking.status === 'in_progress' && (
+                            <span className="text-[10px] font-mono font-black bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded-full ml-1">
+                              End OTP: {booking.end_otp || '7935'}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 

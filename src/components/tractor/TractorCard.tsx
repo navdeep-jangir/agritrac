@@ -1,26 +1,40 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TractorListing } from '@/types/database';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
-import { formatCurrency } from '@/lib/utils';
-import { MapPin, User, Gauge, ArrowRight, Star } from 'lucide-react';
+import { formatCurrency, getImplementHourlyRate } from '@/lib/utils';
+import { MapPin, User, Gauge, ArrowRight, Star, CheckCircle2, Heart } from 'lucide-react';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
+import { AgritracStore } from '@/lib/store';
 
 interface TractorCardProps {
   tractor: TractorListing;
   durationHours?: number;
+  onFavoriteToggle?: (isFav: boolean) => void;
 }
 
-export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours = 4 }) => {
+export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours = 4, onFavoriteToggle }) => {
   const { t } = useTranslation();
   const { language } = useLanguage();
+
+  const user = AgritracStore.getCurrentUser();
+  const [isFav, setIsFav] = useState(() => AgritracStore.isFavourite(user?.id || '', tractor.id));
+
+  const handleFavorite = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!user) return;
+    const newState = AgritracStore.toggleFavourite(user.id, tractor.id);
+    setIsFav(newState);
+    if (onFavoriteToggle) onFavoriteToggle(newState);
+  };
 
   const primaryImage = tractor.images[0] || DEFAULT_TRACTOR_IMAGE;
   const estimatedTotal = tractor.hourly_rate * durationHours + (tractor.has_driver ? tractor.driver_hourly_rate * durationHours : 0);
 
   return (
-    <div className="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.04)] hover:shadow-[0_10px_25px_rgba(31,107,59,0.1)] transition-all duration-300 flex flex-col justify-between group">
+    <div className="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_28px_rgba(20,61,36,0.12)] transition-all duration-300 flex flex-col justify-between group">
       <div>
         {/* Tractor Image */}
         <div className="relative aspect-16/10 w-full overflow-hidden bg-slate-100">
@@ -34,37 +48,69 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
             loading="lazy"
           />
 
-          {/* Horsepower Badge */}
-          <div className="absolute top-3 left-3 px-2.5 py-1 bg-[#1F6B3B]/95 backdrop-blur-md text-white font-extrabold text-xs rounded-xl shadow flex items-center gap-1 border border-emerald-400/30">
-            <Gauge className="w-3.5 h-3.5 text-[#F4C542]" />
-            <span>{tractor.horsepower} HP</span>
+          {/* Horsepower & RC Verified Badge */}
+          <div className="absolute top-3 left-3 flex flex-col gap-1 items-start">
+            <div className="px-2.5 py-1 bg-[#143D24]/95 backdrop-blur-md text-white font-extrabold text-xs rounded-xl shadow flex items-center gap-1 border border-emerald-400/30">
+              <Gauge className="w-3.5 h-3.5 text-[#F4C542]" />
+              <span>{tractor.horsepower} HP</span>
+            </div>
+
+            <div className="px-2 py-0.5 bg-emerald-600/95 backdrop-blur-md text-white font-black text-[10px] rounded-lg shadow flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3 text-white" />
+              <span>{language === 'hi' ? '✓ आरसी सत्यापित' : '✓ RC Verified'}</span>
+            </div>
           </div>
 
-          {/* Driver availability badge */}
-          <div className="absolute top-3 right-3">
+          {/* Top-right: Driver Badge + Heart Icon */}
+          <div className="absolute top-3 right-3 flex items-center gap-1.5">
             {tractor.has_driver ? (
-              <span className="px-2.5 py-1 bg-white/95 backdrop-blur-md text-emerald-800 font-bold text-[11px] rounded-xl shadow flex items-center gap-1">
-                <User className="w-3 h-3 text-emerald-600" />
-                <span>{language === 'hi' ? 'ड्राइवर सहित' : 'Driver Included'}</span>
+              <span className="px-2.5 py-1 bg-white/95 backdrop-blur-md text-emerald-900 font-extrabold text-[11px] rounded-xl shadow flex items-center gap-1 border border-emerald-100">
+                <User className="w-3 h-3 text-emerald-700" />
+                <span>{language === 'hi' ? 'ड्राइवर' : 'Driver'}</span>
               </span>
             ) : (
               <span className="px-2.5 py-1 bg-slate-900/80 backdrop-blur-md text-white font-bold text-[11px] rounded-xl shadow">
                 {language === 'hi' ? 'सेल्फ-ड्राइव' : 'Self-Drive'}
               </span>
             )}
+
+            <button
+              type="button"
+              onClick={handleFavorite}
+              aria-label="Toggle favourite"
+              className={`p-1.5 rounded-xl backdrop-blur-md transition-all shadow-md cursor-pointer ${
+                isFav 
+                  ? 'bg-red-500 text-white hover:bg-red-600 border border-red-400' 
+                  : 'bg-black/50 text-white hover:bg-black/75 hover:text-red-400 border border-white/20'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${isFav ? 'fill-white' : ''}`} />
+            </button>
           </div>
 
-          {/* Location & Distance */}
+          {/* Location & Availability & Distance */}
           <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs font-bold drop-shadow">
-            <div className="flex items-center gap-1 bg-black/50 backdrop-blur-md px-2.5 py-0.5 rounded-lg">
-              <MapPin className="w-3.5 h-3.5 text-[#F4C542]" />
-              <span className="truncate max-w-[170px]">{tractor.location_village}</span>
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg">
+                <MapPin className="w-3.5 h-3.5 text-[#F4C542]" />
+                <span className="truncate max-w-[100px] sm:max-w-[130px]">{tractor.location_village}</span>
+              </div>
+              {tractor.distance_km !== undefined && (
+                <span className="bg-emerald-950/80 backdrop-blur-md px-2 py-1 rounded-lg text-[10px] font-bold text-emerald-300 border border-emerald-500/30 flex items-center gap-0.5">
+                  <span>📍</span>
+                  <span>{tractor.distance_km.toFixed(1)} km</span>
+                </span>
+              )}
             </div>
-            {tractor.distance_km !== undefined && (
-              <span className="bg-[#12452A]/90 backdrop-blur-md px-2 py-0.5 rounded-lg text-amber-300 text-[11px]">
-                ~{tractor.distance_km} km
-              </span>
-            )}
+
+            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold backdrop-blur-md flex items-center gap-1 border ${
+              tractor.status === 'active' 
+                ? 'bg-emerald-900/80 text-emerald-200 border-emerald-500/40' 
+                : 'bg-amber-900/80 text-amber-200 border-amber-500/40'
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${tractor.status === 'active' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <span>{tractor.status === 'active' ? (language === 'hi' ? 'उपलब्ध' : 'Available') : (language === 'hi' ? 'कार्यरत' : 'In Use')}</span>
+            </span>
           </div>
         </div>
 
@@ -72,9 +118,14 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
         <div className="p-4 sm:p-5 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800">
-                {tractor.brand}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800">
+                  {tractor.brand}
+                </span>
+                <span className="text-[10px] font-mono text-slate-400 font-bold">
+                  • {tractor.year_of_mfg || '2024'}
+                </span>
+              </div>
               <h3 className="text-base sm:text-lg font-black text-slate-900 leading-snug">
                 {tractor.brand} {tractor.model}
               </h3>
@@ -85,20 +136,24 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
             </div>
           </div>
 
-          {/* Implements chips */}
+          {/* Implements chips with transparent rate additions */}
           {tractor.implements.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {tractor.implements.slice(0, 3).map((imp) => (
-                <span
-                  key={imp}
-                  className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold"
-                >
-                  {imp}
-                </span>
-              ))}
+              {tractor.implements.slice(0, 3).map((imp) => {
+                const addOnRate = getImplementHourlyRate(imp);
+                return (
+                  <span
+                    key={imp}
+                    className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <span>{imp}</span>
+                    <span className="text-[10px] text-emerald-700 font-mono">+₹{addOnRate}/h</span>
+                  </span>
+                );
+              })}
               {tractor.implements.length > 3 && (
                 <span className="text-[10px] text-slate-400 font-bold self-center">
-                  +{tractor.implements.length - 3}
+                  +{tractor.implements.length - 3} more
                 </span>
               )}
             </div>
@@ -106,14 +161,14 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
         </div>
       </div>
 
-      {/* Pricing & One Clear "Select Tractor" Button */}
+      {/* Pricing & "Select Tractor" Button */}
       <div className="p-4 sm:p-5 pt-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3">
         <div>
           <span className="text-[10px] font-bold text-slate-400 block uppercase">
             {language === 'hi' ? 'किराया दर' : 'Rental Rate'}
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl font-black text-[#1F6B3B]">
+            <span className="text-xl font-black text-[#143D24]">
               {formatCurrency(tractor.hourly_rate)}
             </span>
             <span className="text-xs text-slate-500 font-semibold">{t('tractor.perHour')}</span>
@@ -122,7 +177,7 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
 
         <Link
           to={`/book/${tractor.id}`}
-          className="py-3 px-5 bg-[#1F6B3B] hover:bg-[#12452A] text-white font-black text-xs sm:text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-1.5"
+          className="py-3 px-5 bg-[#143D24] hover:bg-[#0d2a18] text-white font-black text-xs sm:text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <span>{t('tractor.selectTractor')}</span>
           <ArrowRight className="w-4 h-4" />

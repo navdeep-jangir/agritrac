@@ -63,11 +63,12 @@ export interface TractorListing {
   rating: number;
   total_reviews: number;
   images: string[];
+  is_rc_verified?: boolean;
   created_at: string;
   updated_at?: string;
 }
 
-export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'rejected' | 'cancelled';
+export type BookingStatus = 'pending' | 'accepted' | 'confirmed' | 'driver_assigned' | 'on_the_way' | 'in_progress' | 'completed' | 'rejected' | 'cancelled';
 export type PaymentMethod = 'cash' | 'upi' | 'netbanking';
 export type PaymentStatus = 'pending' | 'paid' | 'refunded' | 'failed';
 
@@ -83,6 +84,10 @@ export interface Booking {
   start_time: string;
   duration_hours: number;
   with_driver: boolean;
+  rental_mode?: 'with_driver_diesel' | 'tractor_only';
+  pricing_type?: 'hourly' | 'area';
+  area_unit?: 'bigha' | 'acre';
+  area_value?: number;
   implements_requested: string[];
   base_rental_amount: number;
   driver_charges: number;
@@ -92,6 +97,8 @@ export interface Booking {
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   status: BookingStatus;
+  start_otp?: string;
+  end_otp?: string;
   confirmed_at?: string;
   cancellation_fee?: number;
   rejection_reason?: string;
@@ -136,4 +143,66 @@ export interface SupportTicket {
   message: string;
   status: 'open' | 'in_progress' | 'resolved' | 'closed';
   created_at: string;
+}
+
+export interface Complaint {
+  id: string;
+  booking_id?: string;
+  user_id: string;
+  user_name: string;
+  complainant_name?: string;
+  user_role: UserRole;
+  complainant_role?: UserRole;
+  phone: string;
+  complainant_phone?: string;
+  subject: string;
+  description: string;
+  status: 'pending' | 'under_review' | 'resolved';
+  resolution_notes?: string;
+  created_at: string;
+  resolved_at?: string;
+}
+
+export interface RefundItem {
+  id: string;
+  booking_id: string;
+  farmer_name: string;
+  farmer_phone: string;
+  total_paid: number;
+  cancellation_fee: number;
+  refund_amount: number;
+  amount?: number;
+  reason: string;
+  status: 'pending' | 'processed' | 'rejected';
+  created_at: string;
+  processed_at?: string;
+}
+
+export interface AdminActivityLog {
+  id: string;
+  admin_id?: string;
+  action: string;
+  category: 'user' | 'tractor' | 'booking' | 'refund' | 'dispute' | 'verification' | 'owner_kyc' | 'tractor_moderation' | 'user_management';
+  details: string;
+  admin_name: string;
+  timestamp: string;
+  created_at?: string;
+}
+
+export interface OwnerVerificationDoc {
+  id?: string;
+  owner_id: string;
+  owner_name: string;
+  phone: string;
+  owner_phone?: string;
+  village: string;
+  district?: string;
+  aadhaar_number: string;
+  driving_license_number: string;
+  tractor_rc_number: string;
+  status: 'pending' | 'verified' | 'approved' | 'rejected';
+  submitted_at: string;
+  verified_at?: string;
+  rejection_reason?: string;
+  notes?: string;
 }

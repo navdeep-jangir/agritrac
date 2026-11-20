@@ -1,6 +1,7 @@
-import { TractorListing, UserProfile, Booking, Review, NotificationItem, BookingStatus, LanguageCode } from '@/types/database';
-import { INITIAL_PROFILES, INITIAL_TRACTORS, INITIAL_BOOKINGS, INITIAL_REVIEWS } from './mockData';
+import { TractorListing, UserProfile, Booking, Review, NotificationItem, BookingStatus, LanguageCode, Complaint, RefundItem, AdminActivityLog, OwnerVerificationDoc, TractorStatus } from '@/types/database';
+import { INITIAL_PROFILES, INITIAL_TRACTORS, INITIAL_BOOKINGS, INITIAL_REVIEWS, INITIAL_COMPLAINTS, INITIAL_REFUNDS, INITIAL_ACTIVITY_LOGS, INITIAL_OWNER_DOCS } from './mockData';
 import { validateBookingRequest, canUserModifyBooking, getCancellationEligibility, MAX_CONSECUTIVE_CANCELLATIONS } from './validation';
+import { generate4DigitOTP } from './utils';
 
 const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
@@ -10,6 +11,11 @@ const STORAGE_KEYS = {
   REVIEWS: 'agritrac_reviews_v1',
   NOTIFICATIONS: 'agritrac_notifications_v1',
   LANGUAGE: 'agritrac_lang_v1',
+  FAVOURITES: 'agritrac_favourites_v1',
+  COMPLAINTS: 'agritrac_complaints_v1',
+  REFUNDS: 'agritrac_refunds_v1',
+  ACTIVITY_LOGS: 'agritrac_activity_logs_v1',
+  OWNER_DOCS: 'agritrac_owner_docs_v1',
 };
 
 // Safe JSON parser
@@ -197,6 +203,9 @@ export const AgritracStore = {
         needsResave = true;
         return { ...b, tractor: liveTractor };
       }
+      if (!b.start_otp || !b.end_otp) {
+        return { ...b, start_otp: b.start_otp || '4821', end_otp: b.end_otp || '7935' };
+      }
       return b;
     });
 
@@ -300,6 +309,8 @@ export const AgritracStore = {
     const newBooking: Booking = {
       ...bookingData,
       total_amount: validation.recalculatedTotal ?? bookingData.total_amount,
+      start_otp: bookingData.start_otp || generate4DigitOTP(),
+      end_otp: bookingData.end_otp || generate4DigitOTP(),
       id: `bk-${Date.now()}`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
@@ -349,6 +360,8 @@ export const AgritracStore = {
 
     if (newStatus === 'confirmed' && !bookings[index].confirmed_at) {
       bookings[index].confirmed_at = new Date().toISOString();
+      if (!bookings[index].start_otp) bookings[index].start_otp = generate4DigitOTP();
+      if (!bookings[index].end_otp) bookings[index].end_otp = generate4DigitOTP();
     }
 
     if (reason) {
@@ -444,6 +457,9 @@ export const AgritracStore = {
     // Notify farmer of status change
     const statusTextHi: Record<BookingStatus, string> = {
       pending: 'लंबित है',
+      accepted: 'स्वीकृत हो गया है',
+      driver_assigned: 'ड्राइवर आवंटित हो गया है',
+      on_the_way: 'ट्रैक्टर रास्ते में है',
       confirmed: 'स्वीकृत हो गया है!',
       in_progress: 'शुरू हो गया है',
       completed: 'सफलतापूर्वक पूरा हो गया है',
@@ -544,6 +560,240 @@ export const AgritracStore = {
     }
   },
 
+  // --- Favourites ---
+  getFavourites(userId: string): string[] {
+    const map = getFromStorage<Record<string, string[]>>(STORAGE_KEYS.FAVOURITES, {});
+    return map[userId] || [];
+  },
+
+  toggleFavourite(userId: string, tractorId: string): boolean {
+    const map = getFromStorage<Record<string, string[]>>(STORAGE_KEYS.FAVOURITES, {});
+    const current = map[userId] || [];
+    const index = current.indexOf(tractorId);
+    let isFav = false;
+    if (index >= 0) {
+      current.splice(index, 1);
+      isFav = false;
+    } else {
+      current.push(tractorId);
+      isFav = true;
+    }
+    map[userId] = current;
+    setToStorage(STORAGE_KEYS.FAVOURITES, map);
+    return isFav;
+  },
+
+  isFavourite(userId: string, tractorId: string): boolean {
+    const favs = this.getFavourites(userId);
+    return favs.includes(tractorId);
+  },
+
+  // --- Owner KYC Verification ---
+  getOwnerDocs(): OwnerVerificationDoc[] {
+    return getFromStorage<OwnerVerificationDoc[]>(STORAGE_KEYS.OWNER_DOCS, INITIAL_OWNER_DOCS);
+  },
+
+  verifyOwner(ownerId: string, status: 'approved' | 'rejected', notes?: string): void {
+    const docs = this.getOwnerDocs();
+    const docIdx = docs.findIndex(d => d.owner_id === ownerId);
+    const now = new Date().toISOString();
+    if (docIdx >= 0) {
+      docs[docIdx].status = status;
+      docs[docIdx].verified_at = now;
+      if (notes) docs[docIdx].notes = notes;
+      setToStorage(STORAGE_KEYS.OWNER_DOCS, docs);
+    }
+
+    // Also update the UserProfile
+    const profiles = this.getAllProfiles();
+    const pIdx = profiles.findIndex(p => p.id === ownerId);
+    if (pIdx >= 0) {
+      profiles[pIdx].is_verified = (status === 'approved');
+      setToStorage(STORAGE_KEYS.PROFILES, profiles);
+    }
+
+    this.logAdminActivity(
+      status === 'approved' ? 'KYC_APPROVE' : 'KYC_REJECT',
+      'owner_kyc',
+      'Owner ' + ownerId + ' KYC marked as ' + status + '.' + (notes ? ' Notes: ' + notes : ''),
+      'Admin'
+    );
+  },
+
+  // --- Tractor Moderation ---
+  updateTractorApproval(tractorId: string, status: TractorStatus): void {
+    const tractors = this.getTractors();
+    const idx = tractors.findIndex(t => t.id === tractorId);
+    if (idx >= 0) {
+      tractors[idx].status = status;
+      if (status === 'active') {
+        tractors[idx].is_rc_verified = true;
+      }
+      tractors[idx].updated_at = new Date().toISOString();
+      setToStorage(STORAGE_KEYS.TRACTORS, tractors);
+
+      this.logAdminActivity(
+        'TRACTOR_STATUS_UPDATE',
+        'tractor_moderation',
+        'Tractor ' + tractors[idx].brand + ' ' + tractors[idx].model + ' (' + tractorId + ') status updated to ' + status,
+        'Admin'
+      );
+    }
+  },
+
+  // --- User Suspension (Admin) ---
+  adminSetUserSuspension(userId: string, isSuspended: boolean, reason?: string): UserProfile | null {
+    const profiles = this.getAllProfiles();
+    const idx = profiles.findIndex(p => p.id === userId);
+    if (idx === -1) return null;
+
+    const now = new Date().toISOString();
+    const target = profiles[idx];
+    target.is_suspended = isSuspended;
+
+    if (isSuspended) {
+      target.suspension_reason = reason || 'Administrative suspension';
+      target.suspended_at = now;
+    } else {
+      target.suspension_reason = undefined;
+      target.suspended_at = undefined;
+      target.reactivated_at = now;
+      // Reset consecutive cancellations upon administrative reactivation
+      target.consecutive_cancellations = 0;
+    }
+
+    setToStorage(STORAGE_KEYS.PROFILES, profiles);
+
+    // If current user is modified, sync current user
+    const cur = this.getCurrentUser();
+    if (cur.id === userId) {
+      this.setCurrentUser(target);
+    }
+
+    this.logAdminActivity(
+      isSuspended ? 'USER_SUSPEND' : 'USER_REACTIVATE',
+      'user_management',
+      'User ' + target.full_name + ' (' + userId + ') ' + (isSuspended ? 'suspended' : 'reactivated') + '.' + (reason ? ' Reason: ' + reason : ''),
+      'Admin'
+    );
+
+    return target;
+  },
+
+  // --- Complaints & Disputes ---
+  getComplaints(): Complaint[] {
+    return getFromStorage<Complaint[]>(STORAGE_KEYS.COMPLAINTS, INITIAL_COMPLAINTS);
+  },
+
+  createComplaint(data: Omit<Complaint, 'id' | 'created_at' | 'status'>): Complaint {
+    const complaints = this.getComplaints();
+    const newComplaint: Complaint = {
+      ...data,
+      id: 'comp-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+      status: 'pending',
+      created_at: new Date().toISOString()
+    };
+    complaints.unshift(newComplaint);
+    setToStorage(STORAGE_KEYS.COMPLAINTS, complaints);
+
+    this.logAdminActivity(
+      'COMPLAINT_FILED',
+      'dispute',
+      'New complaint filed by ' + data.complainant_name + ' for Booking ' + data.booking_id + ': ' + data.subject,
+      'System'
+    );
+
+    return newComplaint;
+  },
+
+  updateComplaintStatus(id: string, status: Complaint['status'], resolution_notes?: string): void {
+    const complaints = this.getComplaints();
+    const idx = complaints.findIndex(c => c.id === id);
+    if (idx >= 0) {
+      complaints[idx].status = status;
+      if (resolution_notes) {
+        complaints[idx].resolution_notes = resolution_notes;
+      }
+      if (status === 'resolved') {
+        complaints[idx].resolved_at = new Date().toISOString();
+      }
+      setToStorage(STORAGE_KEYS.COMPLAINTS, complaints);
+
+      this.logAdminActivity(
+        'COMPLAINT_UPDATED',
+        'dispute',
+        'Complaint ' + id + ' status updated to ' + status + '.' + (resolution_notes ? ' Notes: ' + resolution_notes : ''),
+        'Admin'
+      );
+    }
+  },
+
+  // --- Refunds ---
+  getRefunds(): RefundItem[] {
+    return getFromStorage<RefundItem[]>(STORAGE_KEYS.REFUNDS, INITIAL_REFUNDS);
+  },
+
+  createRefund(data: Omit<RefundItem, 'id' | 'created_at'>): RefundItem {
+    const refunds = this.getRefunds();
+    const newRefund: RefundItem = {
+      ...data,
+      id: 'ref-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+      created_at: new Date().toISOString()
+    };
+    refunds.unshift(newRefund);
+    setToStorage(STORAGE_KEYS.REFUNDS, refunds);
+    return newRefund;
+  },
+
+  processRefund(refundId: string, status: 'processed' | 'rejected'): void {
+    const refunds = this.getRefunds();
+    const idx = refunds.findIndex(r => r.id === refundId);
+    if (idx >= 0) {
+      refunds[idx].status = status;
+      refunds[idx].processed_at = new Date().toISOString();
+      setToStorage(STORAGE_KEYS.REFUNDS, refunds);
+
+      // If processed, update related booking payment_status to 'refunded'
+      if (status === 'processed') {
+        const bookings = this.getBookings();
+        const bIdx = bookings.findIndex(b => b.id === refunds[idx].booking_id);
+        if (bIdx >= 0) {
+          bookings[bIdx].payment_status = 'refunded';
+          setToStorage(STORAGE_KEYS.BOOKINGS, bookings);
+        }
+      }
+
+      this.logAdminActivity(
+        status === 'processed' ? 'REFUND_PROCESSED' : 'REFUND_REJECTED',
+        'refund',
+        'Refund ' + refundId + ' of ₹' + refunds[idx].amount + ' marked as ' + status,
+        'Admin'
+      );
+    }
+  },
+
+  // --- Activity Logs ---
+  getActivityLogs(): AdminActivityLog[] {
+    return getFromStorage<AdminActivityLog[]>(STORAGE_KEYS.ACTIVITY_LOGS, INITIAL_ACTIVITY_LOGS);
+  },
+
+  logAdminActivity(action: string, category: AdminActivityLog['category'], details: string, admin_name: string = 'Admin'): void {
+    const logs = this.getActivityLogs();
+    const newLog: AdminActivityLog = {
+      id: 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+      admin_id: 'usr-admin-1',
+      admin_name,
+      action,
+      category,
+      details,
+      created_at: new Date().toISOString(),
+      timestamp: new Date().toISOString()
+    };
+    logs.unshift(newLog);
+    // keep last 100 entries
+    setToStorage(STORAGE_KEYS.ACTIVITY_LOGS, logs.slice(0, 100));
+  },
+
   // Reset to initial factory demo state
   resetToDemo(): void {
     localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
@@ -553,5 +803,10 @@ export const AgritracStore = {
     localStorage.removeItem(STORAGE_KEYS.REVIEWS);
     localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
     localStorage.removeItem(STORAGE_KEYS.LANGUAGE);
+    localStorage.removeItem(STORAGE_KEYS.FAVOURITES);
+    localStorage.removeItem(STORAGE_KEYS.COMPLAINTS);
+    localStorage.removeItem(STORAGE_KEYS.REFUNDS);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVITY_LOGS);
+    localStorage.removeItem(STORAGE_KEYS.OWNER_DOCS);
   }
 };

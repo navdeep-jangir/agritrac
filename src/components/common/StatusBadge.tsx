@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookingStatus } from '@/types/database';
 import { useLanguage } from '@/context/LanguageContext';
-import { Clock, CheckCircle2, PlayCircle, CheckCheck, XCircle, Ban } from 'lucide-react';
+import { Clock, CheckCircle2, PlayCircle, CheckCheck, XCircle, Ban, User, Navigation } from 'lucide-react';
 
 interface StatusBadgeProps {
   status: BookingStatus;
@@ -20,17 +20,41 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
       border: 'border-amber-200',
       icon: <Clock className="w-3.5 h-3.5 text-amber-600" />
     },
+    accepted: {
+      labelHi: 'स्वीकृत (Accepted)',
+      labelEn: 'Accepted',
+      bg: 'bg-emerald-50',
+      text: 'text-emerald-800',
+      border: 'border-emerald-200',
+      icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+    },
     confirmed: {
-      labelHi: 'स्वीकृत (कन्फर्म)',
+      labelHi: 'स्वीकृत (Confirmed)',
       labelEn: 'Confirmed',
       bg: 'bg-emerald-50',
       text: 'text-emerald-800',
       border: 'border-emerald-200',
       icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
     },
+    driver_assigned: {
+      labelHi: 'ड्राइवर नियुक्त',
+      labelEn: 'Driver Assigned',
+      bg: 'bg-indigo-50',
+      text: 'text-indigo-800',
+      border: 'border-indigo-200',
+      icon: <User className="w-3.5 h-3.5 text-indigo-600" />
+    },
+    on_the_way: {
+      labelHi: 'रास्ते में है',
+      labelEn: 'On The Way',
+      bg: 'bg-cyan-50',
+      text: 'text-cyan-800',
+      border: 'border-cyan-200',
+      icon: <Navigation className="w-3.5 h-3.5 text-cyan-600 animate-pulse" />
+    },
     in_progress: {
       labelHi: 'काम चालू है',
-      labelEn: 'In Progress',
+      labelEn: 'Work Started',
       bg: 'bg-blue-50',
       text: 'text-blue-800',
       border: 'border-blue-200',

@@ -1,4 +1,4 @@
-import { TractorListing, UserProfile, Booking, Review } from '@/types/database';
+import { TractorListing, UserProfile, Booking, Review, Complaint, RefundItem, AdminActivityLog, OwnerVerificationDoc } from '@/types/database';
 
 export const INITIAL_PROFILES: UserProfile[] = [
   {
@@ -582,5 +582,115 @@ export const INITIAL_REVIEWS: Review[] = [
     rating: 5,
     comment: 'महिंद्रा 575 से रोटावेटर चलाया, मिट्टी एकदम मक्खन जैसी भुरभुरी हो गई। डीजल की खपत भी बहुत कम है और ड्राइवर बहुत कुशल था।',
     created_at: '2026-09-15T11:20:00Z'
+  }
+];
+
+export const INITIAL_OWNER_DOCS: OwnerVerificationDoc[] = [
+  {
+    owner_id: 'user-owner-1',
+    owner_name: 'बलविंदर सिंह (Balwinder Singh)',
+    phone: '+91 98123 45678',
+    village: 'निसिंग (Nissing)',
+    aadhaar_number: 'XXXX-XXXX-4812',
+    driving_license_number: 'HR-05-2018-004591',
+    tractor_rc_number: 'HR 05 BA 4591',
+    status: 'verified',
+    submitted_at: '2026-02-15T09:00:00Z',
+    verified_at: '2026-02-16T11:30:00Z',
+  },
+  {
+    owner_id: 'user-owner-2',
+    owner_name: 'रामस्वरूप शर्मा (Ramswaroop Sharma)',
+    phone: '+91 94122 33445',
+    village: 'दौराला (Daurala)',
+    aadhaar_number: 'XXXX-XXXX-8921',
+    driving_license_number: 'UP-15-2016-009124',
+    tractor_rc_number: 'UP 15 DF 7721',
+    status: 'verified',
+    submitted_at: '2026-02-18T10:00:00Z',
+    verified_at: '2026-02-19T14:00:00Z',
+  },
+  {
+    owner_id: 'user-owner-3',
+    owner_name: 'कुलदीप यादव (Kuldeep Yadav)',
+    phone: '+91 97280 11223',
+    village: 'तरावड़ी (Taraori)',
+    aadhaar_number: 'XXXX-XXXX-3341',
+    driving_license_number: 'HR-05-2021-008119',
+    tractor_rc_number: 'HR 05 CG 1004',
+    status: 'pending',
+    submitted_at: '2026-10-18T16:20:00Z',
+  }
+];
+
+export const INITIAL_COMPLAINTS: Complaint[] = [
+  {
+    id: 'cmp-101',
+    booking_id: 'bk-20260401',
+    user_id: 'user-farmer-1',
+    user_name: 'रमेश कुमार',
+    user_role: 'farmer',
+    phone: '+91 98765 43210',
+    subject: 'ट्रैक्टर ऑपरेटर 30 मिनट देरी से पहुंचा',
+    description: 'ऑपरेटर 8:00 बजे की बजाय 8:30 बजे खेत पर आया। खेत का काम थोड़ा देर से खत्म हुआ।',
+    status: 'resolved',
+    resolution_notes: 'मालिक से बात की गई। अगली बुकिंग में किसान को 15 मिनट की अतिरिक्त जुताई छूट दी गई।',
+    created_at: '2026-10-18T14:30:00Z',
+    resolved_at: '2026-10-19T10:00:00Z'
+  },
+  {
+    id: 'cmp-102',
+    booking_id: 'bk-20260405',
+    user_id: 'user-farmer-1',
+    user_name: 'रमेश कुमार',
+    user_role: 'farmer',
+    phone: '+91 98765 43210',
+    subject: 'डिस्क हैरो का ब्लेड थोड़ा ढीला था',
+    description: 'खेत में काम करते समय डिस्क हैरो के ब्लेड में कंपन हो रही थी। कृपया उपकरण की जांच कराएं।',
+    status: 'under_review',
+    created_at: '2026-10-21T18:00:00Z'
+  }
+];
+
+export const INITIAL_REFUNDS: RefundItem[] = [
+  {
+    id: 'ref-501',
+    booking_id: 'bk-20260315',
+    farmer_name: 'रमेश कुमार',
+    farmer_phone: '+91 98765 43210',
+    total_paid: 3710,
+    cancellation_fee: 100,
+    refund_amount: 3610,
+    reason: 'बारिश के कारण बुकिंग रद्द (Weather cancellation)',
+    status: 'processed',
+    created_at: '2026-10-10T07:00:00Z',
+    processed_at: '2026-10-10T12:00:00Z'
+  }
+];
+
+export const INITIAL_ACTIVITY_LOGS: AdminActivityLog[] = [
+  {
+    id: 'log-1',
+    action: 'Tractor Approved',
+    category: 'tractor',
+    details: 'महिंद्रा 575 DI (HR 05 BA 4591) active in marketplace',
+    admin_name: 'Platform Admin',
+    timestamp: '2026-10-15T09:30:00Z'
+  },
+  {
+    id: 'log-2',
+    action: 'Owner Verified',
+    category: 'verification',
+    details: 'बलविंदर सिंह KYC Aadhaar & Driving License approved',
+    admin_name: 'Platform Admin',
+    timestamp: '2026-10-16T11:00:00Z'
+  },
+  {
+    id: 'log-3',
+    action: 'Refund Processed',
+    category: 'refund',
+    details: 'Simulated ₹3,610 refund for Booking #bk-20260315',
+    admin_name: 'Platform Admin',
+    timestamp: '2026-10-17T14:15:00Z'
   }
 ];
