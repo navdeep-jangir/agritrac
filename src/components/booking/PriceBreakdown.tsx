@@ -6,25 +6,23 @@ import { ShieldCheck, Info } from 'lucide-react';
 
 interface PriceBreakdownProps {
   baseRental: number;
-  driverCharges: number;
+  driverCharges?: number;
   equipmentCharges: number;
   serviceFee: number;
   total: number;
   durationHours: number;
   hourlyRate: number;
-  withDriver: boolean;
+  withDriver?: boolean;
   selectedImplementsCount: number;
 }
 
 export const PriceBreakdown: React.FC<PriceBreakdownProps> = ({
   baseRental,
-  driverCharges,
   equipmentCharges,
   serviceFee,
   total,
   durationHours,
   hourlyRate,
-  withDriver,
   selectedImplementsCount,
 }) => {
   const { t } = useTranslation();
@@ -42,34 +40,16 @@ export const PriceBreakdown: React.FC<PriceBreakdownProps> = ({
       </div>
 
       <div className="space-y-3 text-xs sm:text-sm">
-        {/* Base Rental */}
+        {/* Base Rental (All-Inclusive Uber-style pricing) */}
         <div className="flex justify-between items-center text-slate-600">
           <div>
             <span className="font-medium">{t('booking.baseRental')}</span>
             <span className="block text-[11px] text-slate-400">
-              ₹{hourlyRate}/hr × {durationHours} {t('booking.hours')}
+              ₹{hourlyRate}/hr × {durationHours} {t('booking.hours')} • {language === 'hi' ? 'ऑपरेटर व डीज़ल शामिल' : 'Operator & Diesel Included'}
             </span>
           </div>
           <span className="font-bold text-slate-800">{formatCurrency(baseRental)}</span>
         </div>
-
-        {/* Driver Charges */}
-        {withDriver ? (
-          <div className="flex justify-between items-center text-slate-600">
-            <div>
-              <span className="font-medium">{t('booking.driverFee')}</span>
-              <span className="block text-[11px] text-slate-400">
-                {language === 'hi' ? 'अनुभवी ड्राइवर सहित' : 'Experienced tractor operator'}
-              </span>
-            </div>
-            <span className="font-bold text-slate-800">{formatCurrency(driverCharges)}</span>
-          </div>
-        ) : (
-          <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>{t('booking.driverFee')}</span>
-            <span>{language === 'hi' ? 'शून्य (स्वयं चलाएं)' : '₹0 (Self-drive)'}</span>
-          </div>
-        )}
 
         {/* Equipment Attachments */}
         {selectedImplementsCount > 0 ? (

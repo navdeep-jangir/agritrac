@@ -152,8 +152,8 @@ export const TractorDetailsPage: React.FC = () => {
               </div>
 
               <div className="mt-2 pt-2 border-t border-emerald-200/40 text-[11px] text-emerald-800 font-medium flex items-center justify-between">
-                <span>{tractor.has_driver ? `✓ ${language === 'hi' ? 'ड्राइवर उपलब्ध' : 'Driver Available'}` : '✗ Self-Drive'}</span>
-                <span>{tractor.has_driver ? `(+₹${tractor.driver_hourly_rate}/hr)` : ''}</span>
+                <span>✓ {language === 'hi' ? 'ऑपरेटर व डीज़ल शामिल' : 'Operator & Diesel Included'}</span>
+                <span className="font-bold text-emerald-700">{language === 'hi' ? 'ऑल-इनक्लूसिव दर' : 'All-Inclusive Rate'}</span>
               </div>
             </div>
 

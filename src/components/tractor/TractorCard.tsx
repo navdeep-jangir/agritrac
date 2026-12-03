@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { TractorListing } from '@/types/database';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
-import { formatCurrency, getImplementHourlyRate } from '@/lib/utils';
+import { formatCurrency, getImplementHourlyRate, calculateBookingPrice } from '@/lib/utils';
 import { MapPin, User, Gauge, ArrowRight, Star, CheckCircle2, Heart } from 'lucide-react';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import { AgritracStore } from '@/lib/store';
@@ -11,10 +11,24 @@ import { AgritracStore } from '@/lib/store';
 interface TractorCardProps {
   tractor: TractorListing;
   durationHours?: number;
+  selectedImplements?: string[];
+  pricingType?: 'hourly' | 'area';
+  areaValue?: number;
+  areaUnit?: 'acre' | 'bigha';
+  bookingQuery?: string;
   onFavoriteToggle?: (isFav: boolean) => void;
 }
 
-export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours = 4, onFavoriteToggle }) => {
+export const TractorCard: React.FC<TractorCardProps> = ({
+  tractor,
+  durationHours = 4,
+  selectedImplements = [],
+  pricingType = 'hourly',
+  areaValue,
+  areaUnit,
+  bookingQuery,
+  onFavoriteToggle,
+}) => {
   const { t } = useTranslation();
   const { language } = useLanguage();
 
@@ -31,7 +45,16 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
   };
 
   const primaryImage = tractor.images[0] || DEFAULT_TRACTOR_IMAGE;
-  const estimatedTotal = tractor.hourly_rate * durationHours + (tractor.has_driver ? tractor.driver_hourly_rate * durationHours : 0);
+
+  const activeImplements = selectedImplements.filter((sel) =>
+    tractor.implements.some((imp) => imp.toLowerCase().includes(sel.toLowerCase()) || sel.toLowerCase().includes(imp.toLowerCase()))
+  );
+  const pricing = calculateBookingPrice({
+    hourlyRate: tractor.hourly_rate,
+    durationHours,
+    selectedImplements: activeImplements,
+  });
+  const implementHourlyAddOn = activeImplements.reduce((sum, imp) => sum + getImplementHourlyRate(imp), 0);
 
   return (
     <div className="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_28px_rgba(20,61,36,0.12)] transition-all duration-300 flex flex-col justify-between group">
@@ -162,26 +185,49 @@ export const TractorCard: React.FC<TractorCardProps> = ({ tractor, durationHours
       </div>
 
       {/* Pricing & "Select Tractor" Button */}
-      <div className="p-4 sm:p-5 pt-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-bold text-slate-400 block uppercase">
-            {language === 'hi' ? 'किराया दर' : 'Rental Rate'}
-          </span>
-          <div className="flex items-baseline gap-1">
-            <span className="text-xl font-black text-[#143D24]">
-              {formatCurrency(tractor.hourly_rate)}
+      <div className="p-4 sm:p-5 pt-3 border-t border-slate-100 bg-slate-50/50 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <span className="text-[10px] font-bold text-slate-400 block uppercase">
+              {language === 'hi' ? 'किराया दर' : 'Base Hourly Rate'}
             </span>
-            <span className="text-xs text-slate-500 font-semibold">{t('tractor.perHour')}</span>
+            <div className="flex items-baseline gap-1 flex-wrap">
+              <span className="text-lg font-black text-[#143D24]">
+                {formatCurrency(tractor.hourly_rate)}
+              </span>
+              <span className="text-xs text-slate-500 font-semibold">{t('tractor.perHour')}</span>
+              {implementHourlyAddOn > 0 && (
+                <span className="text-[11px] font-bold text-emerald-700 font-mono">
+                  +₹{implementHourlyAddOn}/hr {activeImplements.join(', ')}
+                </span>
+              )}
+            </div>
           </div>
+
+          <Link
+            to={`/book/${tractor.id}${bookingQuery ? `?${bookingQuery}` : ''}`}
+            className="py-2.5 px-4 bg-[#143D24] hover:bg-[#0d2a18] text-white font-black text-xs sm:text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <span>{t('tractor.selectTractor')}</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
 
-        <Link
-          to={`/book/${tractor.id}`}
-          className="py-3 px-5 bg-[#143D24] hover:bg-[#0d2a18] text-white font-black text-xs sm:text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
-        >
-          <span>{t('tractor.selectTractor')}</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        {/* Live Calculated Total Price Pill */}
+        <div className="px-3 py-1.5 rounded-xl bg-emerald-100/80 border border-emerald-200 flex items-center justify-between text-xs">
+          <span className="font-bold text-emerald-900">
+            {pricingType === 'area' && areaValue && areaUnit
+              ? language === 'hi'
+                ? `कुल (${areaValue} ${areaUnit === 'acre' ? 'एकड़' : 'बीघा'} • ~${durationHours} घंटे):`
+                : `Total for ${areaValue} ${areaUnit === 'acre' ? 'Acre' : 'Bigha'} (~${durationHours} hrs):`
+              : language === 'hi'
+              ? `कुल (${durationHours} घंटे के लिए):`
+              : `Total for ${durationHours} hrs:`}
+          </span>
+          <span className="font-black text-emerald-950 font-mono text-sm">
+            {formatCurrency(pricing.total)}
+          </span>
+        </div>
       </div>
     </div>
   );

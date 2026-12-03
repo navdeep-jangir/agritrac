@@ -6,7 +6,8 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { PriceBreakdown } from '@/components/booking/PriceBreakdown';
 import { EquipmentBadge } from '@/components/tractor/EquipmentBadge';
-import { calculateBookingPrice } from '@/lib/utils';
+import { calculateBookingPrice, convertAreaToHours } from '@/lib/utils';
+import { getInitialFarmerLocation, isPlaceholderLocation } from '@/lib/locationService';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import { PaymentMethod } from '@/types/database';
 import {
@@ -23,7 +24,9 @@ import {
   Tractor,
   Star,
   CheckCircle2,
-  Navigation
+  Navigation,
+  Minus,
+  Plus
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBanner';
@@ -52,24 +55,41 @@ export const BookingCheckoutPage: React.FC = () => {
   const paramTime = searchParams.get('time');
   const paramHours = Number(searchParams.get('hours'));
   const paramLocation = searchParams.get('location');
+  const paramImplements = searchParams.get('implement') || searchParams.get('implements') || '';
+  const paramPricingType = (searchParams.get('pricingType') as 'hourly' | 'area') || 'hourly';
+  const paramAreaUnit = (searchParams.get('areaUnit') as 'bigha' | 'acre') || 'bigha';
+  const paramAreaValue = Number(searchParams.get('areaValue')) || 2;
 
   const [workDate, setWorkDate] = useState<string>(
     paramDate && paramDate >= today ? paramDate : tomorrowStr
   );
   const [startTime, setStartTime] = useState<string>(paramTime || '08:00');
+  const [pricingType, setPricingType] = useState<'hourly' | 'area'>(paramPricingType);
+  const [areaUnit, setAreaUnit] = useState<'bigha' | 'acre'>(paramAreaUnit);
+  const [areaValue, setAreaValue] = useState<number>(Math.max(1, Math.min(50, paramAreaValue)));
   const [durationHours, setDurationHours] = useState<number>(
-    paramHours && paramHours > 0 ? paramHours : 4
+    paramHours && paramHours > 0
+      ? Math.max(1, Math.min(24, paramHours))
+      : paramPricingType === 'area'
+      ? convertAreaToHours(paramAreaValue, paramAreaUnit)
+      : 4
   );
-  const [rentalMode, setRentalMode] = useState<'with_driver_diesel' | 'tractor_only'>(
-    (tractor?.has_driver ?? true) ? 'with_driver_diesel' : 'tractor_only'
-  );
-  const withDriver = rentalMode === 'with_driver_diesel';
-  const [selectedImplements, setSelectedImplements] = useState<string[]>(
-    tractor?.implements.slice(0, 1) || []
-  );
-  const [workLocation, setWorkLocation] = useState<string>(
-    paramLocation || (user ? `${user.village}, प्लॉट नंबर 2` : 'रामपुर गांव, प्लॉट नंबर 2')
-  );
+  // Uber-style all-inclusive pricing: operator & diesel included by default
+  const [selectedImplements, setSelectedImplements] = useState<string[]>(() => {
+    if (!tractor) return [];
+    if (paramImplements) {
+      const requested = paramImplements.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const matched = tractor.implements.filter((imp) =>
+        requested.some((req) => imp.toLowerCase().includes(req) || req.includes(imp.toLowerCase()))
+      );
+      if (matched.length > 0) return matched;
+    }
+    return tractor.implements.slice(0, 1);
+  });
+  const [workLocation, setWorkLocation] = useState<string>(() => {
+    if (paramLocation && !isPlaceholderLocation(paramLocation)) return paramLocation;
+    return `${getInitialFarmerLocation(user?.village)}, प्लॉट नंबर 2`;
+  });
   const [farmerNotes, setFarmerNotes] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -89,11 +109,11 @@ export const BookingCheckoutPage: React.FC = () => {
     return calculateBookingPrice({
       hourlyRate: tractor.hourly_rate,
       durationHours,
-      withDriver,
-      driverHourlyRate: tractor.driver_hourly_rate,
+      withDriver: true,
+      driverHourlyRate: 0,
       selectedImplements,
     });
-  }, [tractor, durationHours, withDriver, selectedImplements]);
+  }, [tractor, durationHours, selectedImplements]);
 
   if (!tractor) {
     return (
@@ -179,11 +199,14 @@ export const BookingCheckoutPage: React.FC = () => {
       work_date: workDate,
       start_time: startTime,
       duration_hours: durationHours,
-      rental_mode: rentalMode,
-      with_driver: withDriver,
+      rental_mode: 'with_driver_diesel',
+      with_driver: true,
+      pricing_type: pricingType,
+      area_unit: pricingType === 'area' ? areaUnit : undefined,
+      area_value: pricingType === 'area' ? areaValue : undefined,
       implements_requested: selectedImplements,
       base_rental_amount: pricing.baseRental,
-      driver_charges: pricing.driverCharges,
+      driver_charges: 0,
       equipment_charges: pricing.equipmentCharges,
       service_fee: pricing.serviceFee,
       total_amount: pricing.total,
@@ -419,16 +442,102 @@ export const BookingCheckoutPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {t('booking.duration')} ({durationHours} {language === 'hi' ? 'घंटे' : 'hours'})
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[2, 4, 6, 8].map((h) => (
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    {t('booking.duration')} ({durationHours} {language === 'hi' ? 'घंटे' : 'hours'})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPricingType(pricingType === 'hourly' ? 'area' : 'hourly')}
+                    className="text-[11px] font-black text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    {pricingType === 'hourly'
+                      ? language === 'hi'
+                        ? 'बीघा / एकड़ से चुनें'
+                        : 'Switch to Bigha/Acre'
+                      : language === 'hi'
+                      ? 'घंटे के अनुसार चुनें'
+                      : 'Switch to Hourly'}
+                  </button>
+                </div>
+
+                {pricingType === 'area' && (
+                  <div className="mb-2.5 p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAreaUnit('bigha');
+                          setDurationHours(convertAreaToHours(areaValue, 'bigha'));
+                        }}
+                        className={`px-2 py-0.5 rounded-lg font-black cursor-pointer ${
+                          areaUnit === 'bigha' ? 'bg-[#143D24] text-white' : 'bg-white text-slate-700'
+                        }`}
+                      >
+                        {language === 'hi' ? 'बीघा' : 'Bigha'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAreaUnit('acre');
+                          setDurationHours(convertAreaToHours(areaValue, 'acre'));
+                        }}
+                        className={`px-2 py-0.5 rounded-lg font-black cursor-pointer ${
+                          areaUnit === 'acre' ? 'bg-[#143D24] text-white' : 'bg-white text-slate-700'
+                        }`}
+                      >
+                        {language === 'hi' ? 'एकड़' : 'Acre'}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.max(1, areaValue - 1);
+                          setAreaValue(next);
+                          setDurationHours(convertAreaToHours(next, areaUnit));
+                        }}
+                        className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={areaValue}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          if (!isNaN(val)) {
+                            const next = Math.max(1, Math.min(50, val));
+                            setAreaValue(next);
+                            setDurationHours(convertAreaToHours(next, areaUnit));
+                          }
+                        }}
+                        className="w-11 text-center font-black bg-white border border-slate-200 rounded-lg py-0.5"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.min(50, areaValue + 1);
+                          setAreaValue(next);
+                          setDurationHours(convertAreaToHours(next, areaUnit));
+                        }}
+                        className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[1, 2, 4, 6, 8].map((h) => (
                     <button
                       key={h}
                       type="button"
                       onClick={() => setDurationHours(h)}
-                      className={`py-3 text-xs sm:text-sm font-black rounded-2xl border transition-all ${
+                      className={`py-2.5 text-xs font-black rounded-xl border transition-all cursor-pointer ${
                         durationHours === h
                           ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm ring-2 ring-emerald-500/20'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -438,93 +547,67 @@ export const BookingCheckoutPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
+
+                {/* Custom Hours Stepper (1 - 24 hrs) */}
+                <div className="mt-2 flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                  <span className="text-[11px] font-bold text-slate-600">
+                    {language === 'hi' ? 'कस्टम घंटे (1-24):' : 'Custom Hours (1-24):'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Decrease hours"
+                      onClick={() => setDurationHours((h) => Math.max(1, h - 1))}
+                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      aria-label="Custom hours"
+                      value={durationHours}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val)) setDurationHours(Math.max(1, Math.min(24, val)));
+                      }}
+                      className="w-12 text-center text-xs font-black bg-white border border-slate-200 rounded-lg py-1 text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Increase hours"
+                      onClick={() => setDurationHours((h) => Math.min(24, h + 1))}
+                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Section 2: Rental Mode & Implements Options */}
+          {/* Section 2: Implements Options */}
           <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-sm space-y-6">
             <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
               <Tractor className="w-5 h-5 text-emerald-700" />
-              <span>{language === 'hi' ? 'किराया प्रकार और कृषि उपकरण' : 'Rental Mode & Attachments'}</span>
+              <span>{language === 'hi' ? 'कृषि उपकरण एवं निर्देश' : 'Implements & Attachments'}</span>
             </h3>
 
-            {/* Rental Mode Selection Card */}
-            <div className="space-y-2.5">
-              <div>
-                <span className="block text-xs font-bold text-slate-800">
-                  {language === 'hi' ? 'किराया मोड चुनें (Rental Mode)' : 'Select Rental Mode'}
-                </span>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {language === 'hi'
-                    ? 'ड्राइवर व डीज़ल सहित संपूर्ण सेवा चुनें या स्वयं चलाने हेतु केवल ट्रैक्टर लें'
-                    : 'Choose all-inclusive service with driver & diesel, or pure machine rental for self-driving.'}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {/* Mode 1: With Driver + Diesel (All inclusive) */}
-                <div
-                  onClick={() => setRentalMode('with_driver_diesel')}
-                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3.5 ${
-                    rentalMode === 'with_driver_diesel'
-                      ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20 shadow-xs'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-lg shrink-0 mt-0.5">
-                    👨‍🌾
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-extrabold text-sm text-slate-900">
-                        {language === 'hi' ? 'ड्राइवर + डीज़ल सहित' : 'With Driver + Diesel'}
-                      </h4>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded-md">
-                        {language === 'hi' ? 'सब-सहित' : 'All-Inclusive'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      {language === 'hi'
-                        ? 'अनुभवी ड्राइवर और डीज़ल शामिल। चिंतामुक्त खेत जुताई।'
-                        : 'Hassle-free. Skilled operator and fuel included.'}
-                    </p>
-                    <p className="text-xs text-emerald-700 font-bold mt-1.5">
-                      +₹{tractor.driver_hourly_rate}/{language === 'hi' ? 'घंटा' : 'hr'} ({language === 'hi' ? 'ड्राइवर शुल्क' : 'operator fee'})
-                    </p>
-                  </div>
-                </div>
-
-                {/* Mode 2: Tractor Only (Self drive / farmer fuel) */}
-                <div
-                  onClick={() => setRentalMode('tractor_only')}
-                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3.5 ${
-                    rentalMode === 'tractor_only'
-                      ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20 shadow-xs'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-lg shrink-0 mt-0.5">
-                    🚜
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-extrabold text-sm text-slate-900">
-                        {language === 'hi' ? 'केवल ट्रैक्टर (सेल्फ-ड्राइव)' : 'Tractor Only (Self-Drive)'}
-                      </h4>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 bg-slate-200 px-2 py-0.5 rounded-md">
-                        {language === 'hi' ? 'मशीन किराया' : 'Machine Only'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      {language === 'hi'
-                        ? 'किसान स्वयं चलाएंगे और डीज़ल उपलब्ध कराएंगे।'
-                        : 'Farmer provides their own driver and diesel.'}
-                    </p>
-                    <p className="text-xs text-slate-500 font-bold mt-1.5">
-                      +₹0 ({language === 'hi' ? 'कोई ड्राइवर शुल्क नहीं' : 'No driver charges'})
-                    </p>
-                  </div>
+            {/* All-Inclusive Operator & Diesel Notice */}
+            <div>
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center gap-3">
+                <span className="text-xl shrink-0">👨‍🌾</span>
+                <div>
+                  <span className="block text-xs font-extrabold text-emerald-950">
+                    {language === 'hi' ? 'ऑपरेटर व डीज़ल शामिल (ऑल-इनक्लूसिव किराया)' : 'Operator & Diesel Included (All-Inclusive Rate)'}
+                  </span>
+                  <p className="text-[11px] text-emerald-800/80">
+                    {language === 'hi'
+                      ? 'ट्रैक्टर के प्रति घंटा किराये में अनुभवी ड्राइवर पहले से शामिल है। कोई अतिरिक्त ड्राइवर शुल्क नहीं।'
+                      : 'Experienced tractor operator is included in the base hourly rate with zero extra driver surcharge.'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -583,7 +666,6 @@ export const BookingCheckoutPage: React.FC = () => {
             total={pricing.total}
             durationHours={durationHours}
             hourlyRate={tractor.hourly_rate}
-            withDriver={withDriver}
             selectedImplementsCount={selectedImplements.length}
           />
 

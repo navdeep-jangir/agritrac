@@ -46,10 +46,7 @@ export function validateBookingRequest(
     return { isValid: false, error: 'Rental duration must be between 1 and 72 hours.' };
   }
 
-  // 4. Validate Driver Request against Tractor capability
-  if (withDriver && !tractor.has_driver) {
-    return { isValid: false, error: 'This tractor is only available as self-drive.' };
-  }
+  // 4. All-inclusive operator pricing (no self-drive restriction)
 
   // 5. Validate Implements requested are actually offered by this tractor
   for (const imp of selectedImplements) {
@@ -62,8 +59,8 @@ export function validateBookingRequest(
   const officialPricing = calculateBookingPrice({
     hourlyRate: tractor.hourly_rate,
     durationHours,
-    withDriver,
-    driverHourlyRate: tractor.driver_hourly_rate,
+    withDriver: true,
+    driverHourlyRate: 0,
     selectedImplements,
   });
 

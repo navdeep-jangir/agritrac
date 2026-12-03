@@ -197,16 +197,14 @@ export const FarmerDashboard: React.FC = () => {
     }
   ];
 
-  // Voice Assistant callback
-  const handleVoiceQuery = (text: string, parsed?: { implement?: string; duration?: number; hp?: string }) => {
-    setActiveTab('tractors');
+  // Voice Assistant callback (sync filters without switching away from the AI results view)
+  const handleVoiceQuery = (_text: string, parsed?: { implement?: string; duration?: number; hp?: string }) => {
     if (parsed?.implement) {
       setSelectedImplementFilter(parsed.implement);
     }
     if (parsed?.hp) {
       setSelectedHpTier(parsed.hp);
     }
-    setSearchQuery(text);
   };
 
   // Field size calculator callback

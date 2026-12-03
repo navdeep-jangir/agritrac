@@ -308,6 +308,7 @@ export const AgritracStore = {
     const bookings = this.getBookings();
     const newBooking: Booking = {
       ...bookingData,
+      driver_charges: 0,
       total_amount: validation.recalculatedTotal ?? bookingData.total_amount,
       start_otp: bookingData.start_otp || generate4DigitOTP(),
       end_otp: bookingData.end_otp || generate4DigitOTP(),

@@ -91,24 +91,35 @@ export function generate4DigitOTP(): string {
   return Math.floor(1000 + Math.random() * 9000).toString();
 }
 
+export const BIGHA_PER_ACRE = 1.6;
+
+/**
+ * Converts field area (in Acre or Bigha) into estimated tractor working hours.
+ * Standard agricultural rate: ~2.5 hrs per Acre, ~1.5 hrs per Bigha (1 Acre ≈ 1.6 Bigha).
+ */
+export function convertAreaToHours(areaValue: number, areaUnit: 'acre' | 'bigha'): number {
+  const clamped = Math.max(1, Math.min(50, Number(areaValue) || 1));
+  const hrsPerUnit = areaUnit === 'acre' ? 2.5 : 1.5;
+  return Math.max(1, Math.round(clamped * hrsPerUnit * 2) / 2);
+}
+
 export interface PricingParams {
   hourlyRate: number;
   durationHours: number;
-  withDriver: boolean;
-  driverHourlyRate: number;
+  withDriver?: boolean;
+  driverHourlyRate?: number;
   selectedImplements: string[];
 }
 
 export function calculateBookingPrice({
   hourlyRate,
   durationHours,
-  withDriver,
-  driverHourlyRate,
   selectedImplements,
 }: PricingParams) {
   const baseRental = Math.round(hourlyRate * durationHours);
-  const driverCharges = withDriver ? Math.round(driverHourlyRate * durationHours) : 0;
-  
+  // All-inclusive Uber-style pricing: operator & diesel included in base hourly rate with zero extra driver surcharge
+  const driverCharges = 0;
+
   // Dynamic implement rental charges per hour based on selected equipment
   const equipmentCharges = selectedImplements.reduce((sum, imp) => {
     return sum + Math.round(getImplementHourlyRate(imp) * durationHours);
@@ -116,7 +127,7 @@ export function calculateBookingPrice({
 
   // Transparent platform service fee (fixed nominal ₹80 to keep it affordable for rural farmers)
   const serviceFee = PLATFORM_SERVICE_FEE;
-  const total = baseRental + driverCharges + equipmentCharges + serviceFee;
+  const total = baseRental + equipmentCharges + serviceFee;
 
   return {
     baseRental,
