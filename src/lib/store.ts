@@ -1,4 +1,4 @@
-import { TractorListing, UserProfile, Booking, Review, NotificationItem, BookingStatus, LanguageCode, Complaint, RefundItem, AdminActivityLog, OwnerVerificationDoc, TractorStatus } from '@/types/database';
+import { TractorListing, UserProfile, Booking, Review, NotificationItem, BookingStatus, LanguageCode, Complaint, RefundItem, AdminActivityLog, OwnerVerificationDoc, TractorStatus, GeoCoords } from '@/types/database';
 import { INITIAL_PROFILES, INITIAL_TRACTORS, INITIAL_BOOKINGS, INITIAL_REVIEWS, INITIAL_COMPLAINTS, INITIAL_REFUNDS, INITIAL_ACTIVITY_LOGS, INITIAL_OWNER_DOCS } from './mockData';
 import { validateBookingRequest, canUserModifyBooking, getCancellationEligibility, MAX_CONSECUTIVE_CANCELLATIONS } from './validation';
 import { generate4DigitOTP } from './utils';
@@ -771,6 +771,68 @@ export const AgritracStore = {
         'Admin'
       );
     }
+  },
+
+  // --- Live GPS Tracking Helpers (Backward-Compatible) ---
+  getBookingLocation(bookingId: string): {
+    farmer_coords: GeoCoords;
+    tractor_coords: GeoCoords;
+    is_live_sharing: boolean;
+    last_location_updated_at?: string;
+  } {
+    const booking = this.getBookingById(bookingId);
+    const defaultFarmer: GeoCoords = { lat: 29.6857, lng: 76.9905 };
+    const defaultTractor: GeoCoords = {
+      lat: booking?.tractor?.latitude ?? 29.7082,
+      lng: booking?.tractor?.longitude ?? 76.9685,
+    };
+
+    return {
+      farmer_coords: booking?.farmer_coords || defaultFarmer,
+      tractor_coords: booking?.tractor_coords || defaultTractor,
+      is_live_sharing: Boolean(booking?.is_live_sharing),
+      last_location_updated_at: booking?.last_location_updated_at,
+    };
+  },
+
+  updateTractorLocation(bookingId: string, coords: GeoCoords): Booking | null {
+    const bookings = getFromStorage<Booking[]>(STORAGE_KEYS.BOOKINGS, INITIAL_BOOKINGS);
+    const idx = bookings.findIndex((b) => b.id === bookingId);
+    if (idx === -1) return null;
+
+    const now = new Date().toISOString();
+    bookings[idx] = {
+      ...bookings[idx],
+      tractor_coords: { lat: coords.lat, lng: coords.lng },
+      last_location_updated_at: now,
+      updated_at: now,
+    };
+    setToStorage(STORAGE_KEYS.BOOKINGS, bookings);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('agritrac_booking_location_updated', { detail: { bookingId } }));
+    }
+    return this.getBookingById(bookingId) || bookings[idx];
+  },
+
+  toggleLiveSharing(bookingId: string, enabled: boolean): Booking | null {
+    const bookings = getFromStorage<Booking[]>(STORAGE_KEYS.BOOKINGS, INITIAL_BOOKINGS);
+    const idx = bookings.findIndex((b) => b.id === bookingId);
+    if (idx === -1) return null;
+
+    const now = new Date().toISOString();
+    bookings[idx] = {
+      ...bookings[idx],
+      is_live_sharing: enabled,
+      last_location_updated_at: now,
+      updated_at: now,
+    };
+    setToStorage(STORAGE_KEYS.BOOKINGS, bookings);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('agritrac_booking_location_updated', { detail: { bookingId } }));
+    }
+    return this.getBookingById(bookingId) || bookings[idx];
   },
 
   // --- Activity Logs ---

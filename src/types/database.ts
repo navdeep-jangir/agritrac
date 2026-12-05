@@ -107,8 +107,17 @@ export interface Booking {
   cancelled_by?: 'farmer' | 'owner' | 'admin' | string;
   farmer_notes?: string;
   work_location: string;
+  farmer_coords?: GeoCoords;
+  tractor_coords?: GeoCoords;
+  is_live_sharing?: boolean;
+  last_location_updated_at?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface GeoCoords {
+  lat: number;
+  lng: number;
 }
 
 export interface Review {

@@ -12,6 +12,7 @@ import { FarmerSuspensionBanner } from '@/components/common/FarmerSuspensionBann
 import { FieldSizeCalculator } from '@/components/farmer/FieldSizeCalculator';
 import { VoiceBookingAssistant } from '@/components/farmer/VoiceBookingAssistant';
 import { BookingReceiptModal } from '@/components/farmer/BookingReceiptModal';
+import { LiveTrackingModal } from '@/components/booking/LiveTrackingModal';
 import { Booking, TractorListing } from '@/types/database';
 import {
   Tractor,
@@ -67,6 +68,7 @@ export const FarmerDashboard: React.FC = () => {
   const [reviewComment, setReviewComment] = useState<string>('');
   const [cancelModalBooking, setCancelModalBooking] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('Schedule changed / मौसम बदल गया');
+  const [trackingBookingId, setTrackingBookingId] = useState<string | null>(null);
 
   // Re-fetch trigger state
   const [refreshKey, setRefreshKey] = useState(0);
@@ -434,12 +436,22 @@ export const FarmerDashboard: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2 self-end sm:self-center">
+                {['confirmed', 'in_progress'].includes(latestActiveBooking.status) && (
+                  <button
+                    type="button"
+                    onClick={() => setTrackingBookingId(latestActiveBooking.id)}
+                    className="py-2.5 px-4 bg-[#143D24] hover:bg-[#0c2817] text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>📍</span>
+                    <span>{isHi ? 'लाइव ट्रैक' : 'Track Live'}</span>
+                  </button>
+                )}
                 <Link
                   to={`/booking/${latestActiveBooking.id}/track`}
                   className="py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1.5"
                 >
                   <Navigation className="w-4 h-4" />
-                  <span>{isHi ? 'लाइव ट्रैक करें' : 'Live Track'}</span>
+                  <span>{isHi ? 'विवरण' : 'Details'}</span>
                 </Link>
                 <button
                   type="button"
@@ -870,14 +882,26 @@ export const FarmerDashboard: React.FC = () => {
                                 <span>{isHi ? 'रसीद' : 'Receipt'}</span>
                               </button>
 
-                              {/* Live Track if active */}
+                              {/* Live Tracking Map Modal for confirmed & in_progress */}
+                              {['confirmed', 'in_progress'].includes(booking.status) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTrackingBookingId(booking.id)}
+                                  className="px-3 py-1.5 bg-[#143D24] hover:bg-[#0c2817] text-white font-black text-xs rounded-xl flex items-center gap-1 transition shadow-xs cursor-pointer"
+                                >
+                                  <span>📍</span>
+                                  <span>{isHi ? 'लाइव ट्रैक' : 'Track Live'}</span>
+                                </button>
+                              )}
+
+                              {/* Booking Details Link */}
                               {['confirmed', 'driver_assigned', 'on_the_way', 'in_progress'].includes(booking.status) && (
                                 <Link
                                   to={`/booking/${booking.id}/track`}
                                   className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl flex items-center gap-1 transition shadow-xs"
                                 >
                                   <Navigation className="w-3.5 h-3.5" />
-                                  <span>{isHi ? 'ट्रैक' : 'Track'}</span>
+                                  <span>{isHi ? 'विवरण' : 'Track'}</span>
                                 </Link>
                               )}
 
@@ -1010,6 +1034,15 @@ export const FarmerDashboard: React.FC = () => {
       {/* Booking Receipt Tax Invoice Modal */}
       {receiptBooking && (
         <BookingReceiptModal booking={receiptBooking} onClose={() => setReceiptBooking(null)} />
+      )}
+
+      {/* Uber-Style Live Tractor Tracking Modal */}
+      {trackingBookingId && (
+        <LiveTrackingModal
+          bookingId={trackingBookingId}
+          isOpen={!!trackingBookingId}
+          onClose={() => setTrackingBookingId(null)}
+        />
       )}
 
       {/* Ratings & Review Modal */}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
@@ -7,19 +7,19 @@ import { AgritracStore } from '@/lib/store';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
+import { useOwnerGpsSharing } from '@/hooks/useOwnerGpsSharing';
+import { LiveTrackingModal } from '@/components/booking/LiveTrackingModal';
 import {
   Tractor,
   CalendarCheck,
-  Banknote,
   PlusCircle,
-  MapPin,
-  Clock,
   ArrowRight,
-  ShieldCheck,
   Check,
   X,
-  Gauge,
-  Sparkles
+  Sparkles,
+  Radio,
+  Map as MapIcon,
+  AlertCircle
 } from 'lucide-react';
 
 export const OwnerDashboard: React.FC = () => {
@@ -29,7 +29,13 @@ export const OwnerDashboard: React.FC = () => {
 
   const ownerId = user?.id || 'user-owner-1';
   const myTractors = AgritracStore.getOwnerTractors(ownerId);
-  const myBookings = AgritracStore.getOwnerBookings(ownerId);
+  const [myBookings, setMyBookings] = useState(() => AgritracStore.getOwnerBookings(ownerId));
+  const [mapModal, setMapModal] = useState<{ bookingId: string; defaultSimulate: boolean } | null>(null);
+
+  const { sharingBookingId, gpsError, toggleSharing } = useOwnerGpsSharing(
+    myBookings,
+    () => setMyBookings(AgritracStore.getOwnerBookings(ownerId))
+  );
 
   const pendingRequests = myBookings.filter(b => b.status === 'pending');
   const activeJobs = myBookings.filter(b => b.status === 'confirmed' || b.status === 'in_progress');
@@ -201,6 +207,91 @@ export const OwnerDashboard: React.FC = () => {
           )}
         </div>
 
+        {/* 1.5 Active Jobs with Live GPS Sharing & Map */}
+        {activeJobs.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 flex items-center gap-2">
+                <Radio className="w-6 h-6 text-emerald-700" />
+                <span>{language === 'hi' ? 'सक्रिय काम और लाइव GPS' : 'Active Jobs & Live GPS'}</span>
+              </h2>
+              <Link to="/owner/bookings" className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1">
+                <span>{language === 'hi' ? 'OTP व बुकिंग प्रबंधन' : 'Manage OTP & Jobs'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activeJobs.map((b) => (
+                <div key={b.id} className="bg-white rounded-3xl p-5 border border-emerald-200 shadow-sm space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <StatusBadge status={b.status} />
+                      <h3 className="font-black text-base text-slate-900 mt-1.5">
+                        {b.farmer_name} • {b.tractor?.brand} {b.tractor?.model}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        📍 {b.work_location} • {formatDate(b.work_date, language)} ({b.start_time})
+                      </p>
+                    </div>
+                    <span className="text-base font-black text-emerald-800">
+                      {formatCurrency(b.total_amount)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleSharing(b.id)}
+                      className={`flex-1 py-2.5 px-3 font-black text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                        sharingBookingId === b.id
+                          ? 'bg-red-600 hover:bg-red-700 text-white'
+                          : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300'
+                      }`}
+                    >
+                      <Radio className={`w-3.5 h-3.5 ${sharingBookingId === b.id ? 'animate-pulse' : ''}`} />
+                      <span>
+                        {sharingBookingId === b.id
+                          ? language === 'hi'
+                            ? 'GPS बंद करें'
+                            : 'Stop Live GPS'
+                          : language === 'hi'
+                          ? '📍 लाइव GPS साझा करें'
+                          : '📍 Share Live GPS'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMapModal({ bookingId: b.id, defaultSimulate: false })}
+                      className="py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MapIcon className="w-3.5 h-3.5 text-[#F4C542]" />
+                      <span>{language === 'hi' ? 'मैप देखें' : 'View Map'}</span>
+                    </button>
+                  </div>
+
+                  {gpsError && gpsError.bookingId === b.id && (
+                    <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex flex-col gap-2">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <span>{language === 'hi' ? gpsError.messageHi : gpsError.messageEn}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMapModal({ bookingId: b.id, defaultSimulate: true })}
+                        className="self-start px-3 py-1 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black rounded-xl text-[11px] cursor-pointer"
+                      >
+                        {language === 'hi' ? 'डेमो सिमुलेशन चलाएं' : 'Open Demo Simulation'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* 2. My Tractor Listings */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -273,6 +364,15 @@ export const OwnerDashboard: React.FC = () => {
           </div>
         </div>
       </div>
+      {/* Live Tracking Map Modal */}
+      {mapModal && (
+        <LiveTrackingModal
+          bookingId={mapModal.bookingId}
+          isOpen={!!mapModal}
+          defaultSimulate={mapModal.defaultSimulate}
+          onClose={() => setMapModal(null)}
+        />
+      )}
     </div>
   );
 };

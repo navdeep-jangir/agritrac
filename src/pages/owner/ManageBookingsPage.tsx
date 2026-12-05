@@ -20,8 +20,12 @@ import {
   ShieldCheck,
   AlertCircle,
   KeyRound,
+  Radio,
+  Map as MapIcon,
 } from 'lucide-react';
 import { Booking, BookingStatus } from '@/types/database';
+import { useOwnerGpsSharing } from '@/hooks/useOwnerGpsSharing';
+import { LiveTrackingModal } from '@/components/booking/LiveTrackingModal';
 
 export const ManageBookingsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -31,6 +35,12 @@ export const ManageBookingsPage: React.FC = () => {
   const ownerId = user?.id || 'user-owner-1';
   const [bookings, setBookings] = useState(() => AgritracStore.getOwnerBookings(ownerId));
   const [filterTab, setFilterTab] = useState<'all' | 'pending' | 'active' | 'completed'>('all');
+  const [mapModal, setMapModal] = useState<{ bookingId: string; defaultSimulate: boolean } | null>(null);
+
+  const { sharingBookingId, gpsError, toggleSharing } = useOwnerGpsSharing(
+    bookings,
+    () => setBookings(AgritracStore.getOwnerBookings(ownerId))
+  );
 
   const handleStatusChange = (bookingId: string, newStatus: BookingStatus, reason?: string) => {
     const res = AgritracStore.updateBookingStatus(bookingId, newStatus, reason);
@@ -246,6 +256,40 @@ export const ManageBookingsPage: React.FC = () => {
                       </>
                     )}
 
+                    {(b.status === 'confirmed' || b.status === 'in_progress') && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => toggleSharing(b.id)}
+                          className={`px-3.5 py-2 font-black text-xs rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            sharingBookingId === b.id
+                              ? 'bg-red-600 hover:bg-red-700 text-white'
+                              : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300'
+                          }`}
+                        >
+                          <Radio className={`w-3.5 h-3.5 ${sharingBookingId === b.id ? 'animate-pulse' : ''}`} />
+                          <span>
+                            {sharingBookingId === b.id
+                              ? language === 'hi'
+                                ? 'GPS बंद करें'
+                                : 'Stop Live GPS'
+                              : language === 'hi'
+                              ? '📍 लाइव GPS साझा करें'
+                              : '📍 Share Live GPS'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setMapModal({ bookingId: b.id, defaultSimulate: false })}
+                          className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <MapIcon className="w-3.5 h-3.5 text-[#F4C542]" />
+                          <span>{language === 'hi' ? 'मैप देखें' : 'View Map'}</span>
+                        </button>
+                      </>
+                    )}
+
                     {b.status === 'confirmed' && (
                       <button
                         onClick={() => handleOpenOtpModal(b, 'in_progress')}
@@ -267,6 +311,23 @@ export const ManageBookingsPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {/* Real GPS Error / Permission Denied Notice with Demo Simulation Option */}
+                {gpsError && gpsError.bookingId === b.id && (
+                  <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <span>{language === 'hi' ? gpsError.messageHi : gpsError.messageEn}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMapModal({ bookingId: b.id, defaultSimulate: true })}
+                      className="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black rounded-xl text-[11px] shrink-0 cursor-pointer"
+                    >
+                      {language === 'hi' ? 'डेमो सिमुलेशन चलाएं' : 'Open Demo Simulation'}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -378,6 +439,15 @@ export const ManageBookingsPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+      {/* Live Tracking Map Modal */}
+      {mapModal && (
+        <LiveTrackingModal
+          bookingId={mapModal.bookingId}
+          isOpen={!!mapModal}
+          defaultSimulate={mapModal.defaultSimulate}
+          onClose={() => setMapModal(null)}
+        />
       )}
     </div>
   );

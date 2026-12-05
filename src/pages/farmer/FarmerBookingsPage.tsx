@@ -6,6 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { AgritracStore } from '@/lib/store';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ReviewModal } from '@/components/booking/ReviewModal';
+import { LiveTrackingModal } from '@/components/booking/LiveTrackingModal';
 import { formatDate, formatDateTime, formatCurrency } from '@/lib/utils';
 import { getCancellationEligibility } from '@/lib/validation';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
@@ -35,6 +36,7 @@ export const FarmerBookingsPage: React.FC = () => {
   const [selectedBookingForReview, setSelectedBookingForReview] = useState<Booking | null>(null);
   const [cancellingBooking, setCancellingBooking] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
+  const [trackingBookingId, setTrackingBookingId] = useState<string | null>(null);
 
   const bookings = user ? AgritracStore.getFarmerBookings(user.id) : AgritracStore.getBookings();
 
@@ -397,6 +399,18 @@ export const FarmerBookingsPage: React.FC = () => {
                         </Link>
                       )}
 
+                      {/* Live Tracking Map Modal for confirmed & in_progress */}
+                      {(booking.status === 'confirmed' || booking.status === 'in_progress') && (
+                        <button
+                          type="button"
+                          onClick={() => setTrackingBookingId(booking.id)}
+                          className="px-3.5 py-2 bg-[#143D24] hover:bg-[#0c2817] text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <span>📍</span>
+                          <span>{language === 'hi' ? 'लाइव ट्रैक' : 'Track Live'}</span>
+                        </button>
+                      )}
+
                       {/* Primary Track button */}
                       <Link
                         to={`/booking/${booking.id}/track`}
@@ -619,6 +633,15 @@ export const FarmerBookingsPage: React.FC = () => {
           isOpen={!!selectedBookingForReview}
           onClose={() => setSelectedBookingForReview(null)}
           onSuccess={() => setSelectedBookingForReview(null)}
+        />
+      )}
+
+      {/* Uber-Style Live Tractor Tracking Modal */}
+      {trackingBookingId && (
+        <LiveTrackingModal
+          bookingId={trackingBookingId}
+          isOpen={!!trackingBookingId}
+          onClose={() => setTrackingBookingId(null)}
         />
       )}
     </div>
