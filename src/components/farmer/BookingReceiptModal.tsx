@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Booking } from '@/types/database';
 import { useLanguage } from '@/context/LanguageContext';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -13,17 +13,62 @@ export const BookingReceiptModal: React.FC<BookingReceiptModalProps> = ({ bookin
   const { language } = useLanguage();
   const isHi = language === 'hi';
 
+  const receiptNumber = `AGR-${booking.id.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${new Date(booking.created_at || Date.now()).getFullYear()}`;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const handlePrint = () => {
     window.print();
   };
 
-  const receiptNumber = `AGR-${booking.id.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${new Date(booking.created_at).getFullYear()}`;
+  const handleDownloadReceipt = () => {
+    const receiptEl = document.getElementById('printable-receipt');
+    const htmlBody = receiptEl ? receiptEl.innerHTML : '';
+    const fullHtml = `<!doctype html>
+<html lang="${isHi ? 'hi' : 'en'}">
+<head>
+  <meta charset="utf-8" />
+  <title>AgriTrac Receipt #${receiptNumber}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #1e293b; max-width: 760px; margin: 24px auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 16px; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 10px 8px; text-align: left; font-size: 13px; }
+    th { background: #f1f5f9; text-transform: uppercase; font-size: 11px; }
+  </style>
+</head>
+<body>${htmlBody}</body>
+</html>`;
+
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `AgriTrac-Receipt-${receiptNumber}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-200">
-        {/* Modal Action Bar (Hidden in Print) */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between print:hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto print:bg-white print:p-0"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Booking Tax Receipt"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 my-4 sm:my-8 animate-in fade-in zoom-in-95 duration-200 print:max-h-none print:shadow-none print:border-0">
+        {/* Sticky Modal Action Bar (Hidden in Print) */}
+        <div className="sticky top-0 z-20 p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 print:hidden">
           <div className="flex items-center gap-2">
             <Tractor className="w-5 h-5 text-[#F4C542]" />
             <span className="font-black text-sm">
@@ -34,16 +79,26 @@ export const BookingReceiptModal: React.FC<BookingReceiptModalProps> = ({ bookin
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleDownloadReceipt}
+              className="px-3 py-1.5 bg-[#F4C542] hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>{isHi ? 'रसीद डाउनलोड करें' : 'Download Receipt'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
               className="px-3 py-1.5 bg-[#143D24] hover:bg-emerald-800 text-white rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>{isHi ? 'प्रिंट / सेव PDF' : 'Print / Save PDF'}</span>
+              <span className="hidden sm:inline">{isHi ? 'प्रिंट / PDF' : 'Print / PDF'}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+              aria-label="Close receipt"
+              title={isHi ? 'बंद करें' : 'Close'}
+              className="p-1.5 rounded-xl bg-white/15 hover:bg-red-600 text-white transition-all cursor-pointer ml-1"
             >
               <X className="w-5 h-5" />
             </button>

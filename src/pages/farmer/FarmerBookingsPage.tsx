@@ -7,6 +7,7 @@ import { AgritracStore } from '@/lib/store';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ReviewModal } from '@/components/booking/ReviewModal';
 import { LiveTrackingModal } from '@/components/booking/LiveTrackingModal';
+import { BookingReceiptModal } from '@/components/farmer/BookingReceiptModal';
 import { formatDate, formatDateTime, formatCurrency } from '@/lib/utils';
 import { getCancellationEligibility } from '@/lib/validation';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
@@ -23,7 +24,8 @@ import {
   RotateCcw,
   XCircle,
   AlertTriangle,
-  Info
+  Info,
+  Receipt
 } from 'lucide-react';
 import { Booking } from '@/types/database';
 
@@ -37,6 +39,7 @@ export const FarmerBookingsPage: React.FC = () => {
   const [cancellingBooking, setCancellingBooking] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [trackingBookingId, setTrackingBookingId] = useState<string | null>(null);
+  const [receiptBooking, setReceiptBooking] = useState<Booking | null>(null);
 
   const bookings = user ? AgritracStore.getFarmerBookings(user.id) : AgritracStore.getBookings();
 
@@ -399,6 +402,16 @@ export const FarmerBookingsPage: React.FC = () => {
                         </Link>
                       )}
 
+                      {/* Receipt Button */}
+                      <button
+                        type="button"
+                        onClick={() => setReceiptBooking(booking)}
+                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-slate-600" />
+                        <span>{language === 'hi' ? 'रसीद' : 'Receipt'}</span>
+                      </button>
+
                       {/* Live Tracking Map Modal for confirmed & in_progress */}
                       {(booking.status === 'confirmed' || booking.status === 'in_progress') && (
                         <button
@@ -643,6 +656,11 @@ export const FarmerBookingsPage: React.FC = () => {
           isOpen={!!trackingBookingId}
           onClose={() => setTrackingBookingId(null)}
         />
+      )}
+
+      {/* Booking Tax Invoice Receipt Modal */}
+      {receiptBooking && (
+        <BookingReceiptModal booking={receiptBooking} onClose={() => setReceiptBooking(null)} />
       )}
     </div>
   );

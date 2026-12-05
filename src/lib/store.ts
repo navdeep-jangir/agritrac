@@ -2,6 +2,7 @@ import { TractorListing, UserProfile, Booking, Review, NotificationItem, Booking
 import { INITIAL_PROFILES, INITIAL_TRACTORS, INITIAL_BOOKINGS, INITIAL_REVIEWS, INITIAL_COMPLAINTS, INITIAL_REFUNDS, INITIAL_ACTIVITY_LOGS, INITIAL_OWNER_DOCS } from './mockData';
 import { validateBookingRequest, canUserModifyBooking, getCancellationEligibility, MAX_CONSECUTIVE_CANCELLATIONS } from './validation';
 import { generate4DigitOTP } from './utils';
+import { calculateHaversineKm, getLocalTractorCoords, resolveCoordsFromLocationName } from './locationService';
 
 const STORAGE_KEYS = {
   CURRENT_USER: 'agritrac_current_user_v1',
@@ -133,17 +134,25 @@ export const AgritracStore = {
     let needsResave = false;
     const synced = tractors.map((t) => {
       const match = INITIAL_TRACTORS.find((init) => init.id === t.id);
+      let updated = t;
       if (match && (!t.images || t.images.length === 0 || t.images[0].includes('unsplash.com'))) {
         needsResave = true;
-        return {
-          ...t,
+        updated = {
+          ...updated,
           brand: match.brand,
           model: match.model,
           horsepower: match.horsepower,
           images: [...match.images],
         };
       }
-      return t;
+      if (updated.distance_km === undefined || updated.distance_km > 9.5) {
+        needsResave = true;
+        updated = {
+          ...updated,
+          distance_km: match?.distance_km ?? Number(Math.min(9.4, Math.max(1.5, updated.distance_km || 4.2)).toFixed(1)),
+        };
+      }
+      return updated;
     });
 
     // If new tractor models were added to INITIAL_TRACTORS (e.g. tractor-107, tractor-108)
@@ -305,9 +314,20 @@ export const AgritracStore = {
       };
     }
 
+    const resolvedFarmerCoords =
+      bookingData.farmer_coords ||
+      resolveCoordsFromLocationName(bookingData.work_location || bookingData.farmer_village);
+    const resolvedTractorCoords =
+      bookingData.tractor_coords &&
+      calculateHaversineKm(resolvedFarmerCoords, bookingData.tractor_coords) <= 15
+        ? bookingData.tractor_coords
+        : getLocalTractorCoords(resolvedFarmerCoords, tractor.distance_km || 4.2, tractor.id);
+
     const bookings = this.getBookings();
     const newBooking: Booking = {
       ...bookingData,
+      farmer_coords: resolvedFarmerCoords,
+      tractor_coords: resolvedTractorCoords,
       driver_charges: 0,
       total_amount: validation.recalculatedTotal ?? bookingData.total_amount,
       start_otp: bookingData.start_otp || generate4DigitOTP(),
@@ -781,15 +801,25 @@ export const AgritracStore = {
     last_location_updated_at?: string;
   } {
     const booking = this.getBookingById(bookingId);
-    const defaultFarmer: GeoCoords = { lat: 29.6857, lng: 76.9905 };
-    const defaultTractor: GeoCoords = {
-      lat: booking?.tractor?.latitude ?? 29.7082,
-      lng: booking?.tractor?.longitude ?? 76.9685,
-    };
+    const resolvedFarmer: GeoCoords =
+      booking?.farmer_coords ||
+      resolveCoordsFromLocationName(booking?.work_location || booking?.farmer_village);
+
+    const rawTractor: GeoCoords | undefined = booking?.tractor_coords;
+    const isStaleOrFar =
+      !rawTractor || calculateHaversineKm(resolvedFarmer, rawTractor) > 15;
+
+    const resolvedTractor: GeoCoords = isStaleOrFar
+      ? getLocalTractorCoords(
+          resolvedFarmer,
+          booking?.tractor?.distance_km || 4.2,
+          booking?.tractor_id || bookingId
+        )
+      : rawTractor;
 
     return {
-      farmer_coords: booking?.farmer_coords || defaultFarmer,
-      tractor_coords: booking?.tractor_coords || defaultTractor,
+      farmer_coords: resolvedFarmer,
+      tractor_coords: resolvedTractor,
       is_live_sharing: Boolean(booking?.is_live_sharing),
       last_location_updated_at: booking?.last_location_updated_at,
     };

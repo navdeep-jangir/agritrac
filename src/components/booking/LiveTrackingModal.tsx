@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { Booking, GeoCoords } from '@/types/database';
 import { AgritracStore } from '@/lib/store';
 import { useLanguage } from '@/context/LanguageContext';
+import { calculateHaversineKm, getLocalTractorCoords } from '@/lib/locationService';
 import {
   X,
   Phone,
@@ -35,22 +36,7 @@ L.Icon.Default.mergeOptions({
 
 const AVERAGE_TRACTOR_SPEED_KMH = 22;
 
-/**
- * Computes great-circle distance in kilometres using the Haversine formula.
- */
-export function calculateHaversineKm(a: GeoCoords, b: GeoCoords): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(b.lat - a.lat);
-  const dLon = toRad(b.lng - a.lng);
-  const sinLat = Math.sin(dLat / 2);
-  const sinLon = Math.sin(dLon / 2);
-  const h =
-    sinLat * sinLat +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLon * sinLon;
-  const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-  return R * c;
-}
+export { calculateHaversineKm };
 
 /**
  * Generates a deterministic starting point ~3.1 km away from the farmer's field for repeatable demos.
@@ -128,9 +114,16 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   }, [isOpen, bookingId, syncFromStore]);
 
   // Active tractor coordinates: simulated (local only) vs persisted store coordinates
-  const activeTractorCoords: GeoCoords =
-    isSimulating && simCoords ? simCoords : locationState.tractor_coords;
+  // Safety check: if persisted tractor_coords is > 15 km away (stale cross-state data), re-anchor locally
   const farmerCoords: GeoCoords = locationState.farmer_coords;
+  const rawStoredTractor: GeoCoords = locationState.tractor_coords;
+  const safeStoredTractor: GeoCoords =
+    calculateHaversineKm(farmerCoords, rawStoredTractor) > 15
+      ? getLocalTractorCoords(farmerCoords, booking?.tractor?.distance_km || 4.2, booking?.tractor_id || bookingId)
+      : rawStoredTractor;
+
+  const activeTractorCoords: GeoCoords =
+    isSimulating && simCoords ? simCoords : safeStoredTractor;
 
   // Compute distance & ETA using Haversine formula
   const distanceKm = calculateHaversineKm(activeTractorCoords, farmerCoords);

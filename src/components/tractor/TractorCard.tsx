@@ -121,7 +121,7 @@ export const TractorCard: React.FC<TractorCardProps> = ({
               {tractor.distance_km !== undefined && (
                 <span className="bg-emerald-950/80 backdrop-blur-md px-2 py-1 rounded-lg text-[10px] font-bold text-emerald-300 border border-emerald-500/30 flex items-center gap-0.5">
                   <span>📍</span>
-                  <span>{tractor.distance_km.toFixed(1)} km</span>
+                  <span>{Math.min(9.4, Math.max(1.5, tractor.distance_km)).toFixed(1)} km</span>
                 </span>
               )}
             </div>

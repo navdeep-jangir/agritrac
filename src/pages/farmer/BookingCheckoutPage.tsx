@@ -7,7 +7,7 @@ import { AgritracStore } from '@/lib/store';
 import { PriceBreakdown } from '@/components/booking/PriceBreakdown';
 import { EquipmentBadge } from '@/components/tractor/EquipmentBadge';
 import { calculateBookingPrice, convertAreaToHours } from '@/lib/utils';
-import { getInitialFarmerLocation, isPlaceholderLocation } from '@/lib/locationService';
+import { getInitialFarmerLocation, isPlaceholderLocation, resolveCoordsFromLocationName, getLocalTractorCoords } from '@/lib/locationService';
 import { DEFAULT_TRACTOR_IMAGE } from '@/lib/mockData';
 import { PaymentMethod } from '@/types/database';
 import {
@@ -189,6 +189,9 @@ export const BookingCheckoutPage: React.FC = () => {
     const farmerPhone = user?.phone || '+91 98765 43210';
     const farmerVillage = user?.village || (language === 'hi' ? 'रामपुर' : 'Rampur');
 
+    const farmerCoords = resolveCoordsFromLocationName(workLocation);
+    const tractorCoords = getLocalTractorCoords(farmerCoords, tractor.distance_km || 4.2, tractor.id);
+
     const result = AgritracStore.createBooking({
       farmer_id: farmerId,
       farmer_name: farmerName,
@@ -215,6 +218,8 @@ export const BookingCheckoutPage: React.FC = () => {
       status: 'pending',
       farmer_notes: farmerNotes,
       work_location: workLocation,
+      farmer_coords: farmerCoords,
+      tractor_coords: tractorCoords,
     });
 
     if (!result.success || !result.booking) {
