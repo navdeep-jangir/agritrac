@@ -71,8 +71,9 @@ export const App: React.FC = () => {
                 {/* 5. Nearby Tractor Search */}
                 <Route path="/tractors" element={<TractorSearchPage />} />
 
-                {/* 6. Tractor Details Page */}
+                {/* 6. Tractor Details Page (plural & singular alias) */}
                 <Route path="/tractors/:id" element={<TractorDetailsPage />} />
+                <Route path="/tractor/:id" element={<TractorDetailsPage />} />
 
                 {/* 7. Booking and Checkout */}
                 <Route path="/book/:id" element={<BookingCheckoutPage />} />

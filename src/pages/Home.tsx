@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Tractor,
   Banknote,
-  Users,
   Navigation,
   Sparkles,
   PhoneCall,

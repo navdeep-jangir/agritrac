@@ -21,7 +21,7 @@ export function validateBookingRequest(
     claimedTotal?: number;
   }
 ): ValidationResult {
-  const { workDate, startTime, durationHours, withDriver, selectedImplements, claimedTotal } = params;
+  const { workDate, startTime, durationHours, selectedImplements, claimedTotal } = params;
 
   // 1. Validate Date (cannot be in the past)
   if (!workDate) {
